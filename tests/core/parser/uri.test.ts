@@ -10,6 +10,18 @@ describe('parseProxyUri', () => {
     expect(node?.name).toBe('uri-node');
   });
 
+  it('应分发到 hysteria2 解析器（含 hy2 简写）', () => {
+    const node = parseProxyUri(
+      'hysteria2://pass@example.com:443/?sni=example.com&insecure=1#hy2-node'
+    );
+    expect(node?.type).toBe('hysteria2');
+    expect(node?.name).toBe('hy2-node');
+    expect(node?.['skip-cert-verify']).toBe(true);
+
+    const shortNode = parseProxyUri('hy2://pass@example.com:8443/#short');
+    expect(shortNode?.type).toBe('hysteria2');
+  });
+
   it('未支持的 scheme 应返回 null', () => {
     expect(parseProxyUri('trojan://pass@1.2.3.4:443#t')).toBeNull();
     expect(parseProxyUri('ss://YWVzLTI1Ni1nY206cGFzcw@1.2.3.4:8388#s')).toBeNull();
@@ -22,14 +34,17 @@ describe('normalizeManualProxies', () => {
     const entries = [
       { name: 'mine-澳大利亚', type: 'vless', server: 'r.au.example.com', port: 443 },
       'vless://uuid@1.2.3.4:443?security=tls&type=ws&path=%2Fray#My-WS-Node',
+      'hysteria2://pass@example.com:443/?sni=example.com#My-HY2-Node',
     ];
 
     const nodes = normalizeManualProxies(entries);
 
-    expect(nodes).toHaveLength(2);
+    expect(nodes).toHaveLength(3);
     expect(nodes[0]).toEqual(entries[0]);
     expect(nodes[1].name).toBe('My-WS-Node');
     expect(nodes[1]['ws-opts']).toEqual({ path: '/ray' });
+    expect(nodes[2].name).toBe('My-HY2-Node');
+    expect(nodes[2].type).toBe('hysteria2');
   });
 
   it('应跳过无法解析的条目并记录 warn', () => {

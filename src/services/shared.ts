@@ -2,6 +2,7 @@ import { parseClash } from '../core/parser/clash.ts';
 import { parseTrojan } from '../core/parser/trojan.ts';
 import { parseShadowsocks } from '../core/parser/shadowsocks.ts';
 import { parseVless } from '../core/parser/vless.ts';
+import { parseHysteria2 } from '../core/parser/hysteria2.ts';
 import { aggregateNodes, tagNodes } from '../core/aggregator.ts';
 import { cleanNodes } from '../core/cleaner.ts';
 import { normalizeManualProxies } from '../core/parser/uri.ts';
@@ -47,6 +48,8 @@ export function getParser(protocol: string): ((content: string) => ParseResult) 
     trojan: parseTrojan,
     ss: parseShadowsocks,
     vless: parseVless,
+    hysteria2: parseHysteria2,
+    hy2: parseHysteria2,
   };
   return parsers[protocol];
 }

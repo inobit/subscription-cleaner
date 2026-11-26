@@ -5,7 +5,7 @@
 ## 功能特性
 
 - 🔐 静态 Token 认证（支持 Header 和 Query 参数）
-- 📡 多格式订阅解析（Clash YAML / Trojan / Shadowsocks / Vless Reality）
+- 📡 多格式订阅解析（Clash YAML / Trojan / Shadowsocks / Vless Reality / Hysteria2）
 - 🧹 节点清洗（去重、过滤无效节点）
 - 🏷️ 自动标签前缀
 - 📝 手动代理配置（通过 KV 存储配置）
@@ -150,16 +150,22 @@ GET /subscription/raw?token=<token>
       "url": "https://example.com/api/v1/client/new",
       "protocol": "vless",
       "enabled": true
+    },
+    {
+      "tag": "订阅C",
+      "url": "https://example.com/hy2",
+      "protocol": "hysteria2",
+      "enabled": true
     }
   ]
 }
 ```
 
-`protocol` 支持：`clash`、`trojan`、`ss`、`vless`。
+`protocol` 支持：`clash`、`trojan`、`ss`、`vless`、`hysteria2`（`hy2` 为别名）。Hysteria2 订阅可以是一行一条的裸分享链接，也可以是 Base64 编码内容。
 
 ### 手动代理配置 (KV: config:proxies)
 
-通过 KV 存储配置手动代理节点，键名为 `config:proxies`。数组元素可以是**节点对象**，也可以直接是**分享链接字符串**（目前支持 `vless://`），两种可混排：
+通过 KV 存储配置手动代理节点，键名为 `config:proxies`。数组元素可以是**节点对象**，也可以直接是**分享链接字符串**（支持 `vless://`、`hysteria2://` / `hy2://`），两种可混排：
 
 ```json
 {
@@ -172,7 +178,8 @@ GET /subscription/raw?token=<token>
       "cipher": "aes-256-gcm",
       "password": "your-password"
     },
-    "vless://12345678-1234-1234-1234-123456789abc@192.0.2.1:443?encryption=none&security=tls&sni=example.com&type=ws&path=%2Fray#My-WS-Node"
+    "vless://12345678-1234-1234-1234-123456789abc@192.0.2.1:443?encryption=none&security=tls&sni=example.com&type=ws&path=%2Fray#My-WS-Node",
+    "hysteria2://password@example.com:443/?obfs=salamander&obfs-password=secret&sni=example.com&insecure=1&alpn=h3#My-HY2-Node"
   ]
 }
 ```
@@ -184,6 +191,15 @@ GET /subscription/raw?token=<token>
 - 参数：`sni` → `servername`、`fp` → `client-fingerprint`、`flow`（仅在 TLS/REALITY 下生效）、`path` / `host` → `ws-opts`、`serviceName` → `grpc-opts`、`alpn`、`insecure` / `allowInsecure` → `skip-cert-verify`
 - 名称取 `#fragment`，解码后作为节点名；缺失时回退为 `vless-<server>-<port>`
 - 解析失败的条目跳过并记 `warn` 日志，不影响整体输出
+
+Hysteria2 分享链接字段映射（输出为标准 mihomo 节点对象，Loon 亦可直接读取 Clash YAML 订阅）：
+
+- 认证信息取 `auth@`：`pass` → `password`，`user:pass` 形式透传；无认证服务端省略该字段
+- 端口省略时默认 `443`；端口跳变（如 `:443,5000-6000/`）解析为 `port: 443` + `ports: 443,5000-6000`
+- `sni` → `sni`、`obfs` / `obfs-password` 同名透传、`alpn` 按逗号拆成数组
+- `insecure=1`（或 `allowInsecure=1`）→ `skip-cert-verify: true`、`pinSHA256` → `fingerprint`
+- `up` / `down`（含 `upmbps` / `downmbps` 别名）原样透传，未写单位时按 Mbps 处理
+- 名称取 `#fragment`（URL 解码），缺失时回退为 `hysteria2-<server>-<port>`
 
 特点：
 

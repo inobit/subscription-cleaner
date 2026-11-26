@@ -63,6 +63,14 @@ describe('Shared Services', () => {
       expect(typeof parser).toBe('function');
     });
 
+    it('应返回 hysteria2 解析器', () => {
+      expect(typeof getParser('hysteria2')).toBe('function');
+      expect(typeof getParser('hy2')).toBe('function');
+      const result = getParser('hysteria2')?.('hysteria2://pass@example.com:443/#n');
+      expect(result?.success).toBe(true);
+      expect(result?.nodes[0].type).toBe('hysteria2');
+    });
+
     it('不支持的协议应返回 undefined', () => {
       const parser = getParser('unsupported');
       expect(parser).toBeUndefined();
@@ -105,6 +113,29 @@ describe('Shared Services', () => {
         tls: true,
         network: 'ws',
         'ws-opts': { path: '/ray' },
+      });
+    });
+
+    it('应把手动代理中的 hysteria2 分享链接解析为节点对象', async () => {
+      const cache = createMockCache();
+      const logger = createMockLogger();
+
+      const result = await aggregateSubscriptions(
+        [],
+        ['hysteria2://pass@example.com:443/?sni=example.com&insecure=1#HY2-Node'],
+        cache,
+        logger
+      );
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        name: 'HY2-Node',
+        type: 'hysteria2',
+        server: 'example.com',
+        port: 443,
+        password: 'pass',
+        sni: 'example.com',
+        'skip-cert-verify': true,
       });
     });
 
