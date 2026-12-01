@@ -107,7 +107,7 @@ describe('配置渲染器', () => {
       base: base.loon,
       groups: [{ group: 'PROXY', extra: { 'img-url': 'https://example.com/i.png' } }],
       rules: [
-        { ruleset: 'openai', policy: 'PROXY' } as const,
+        { ruleset: 'openai', policy: 'PROXY', name: 'openai' } as const,
         { inline: 'DOMAIN-SUFFIX,example.com,DIRECT' } as const,
         { final: 'PROXY' } as const,
       ],
@@ -271,7 +271,7 @@ describe('no-resolve 开关', () => {
     const profile = {
       name: 'nr', target: 'loon' as const, base: '[General]\nipv6-vif = off\n',
       groups: [], rules: [
-        { ruleset: 'openai', policy: 'PROXY', noResolve: true } as const,
+        { ruleset: 'openai', policy: 'PROXY', noResolve: true, name: 'openai' } as const,
         { type: 'ip-cidr', value: '1.2.3.0/24', policy: 'PROXY', noResolve: true } as const,
         { final: 'PROXY' } as const,
       ],

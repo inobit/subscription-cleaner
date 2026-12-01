@@ -218,7 +218,7 @@ label.inline input, .check input { width: auto; margin: 0; }
 .prov-history th { color: var(--muted); font-weight: 500; }
 /* no-resolve 列只占开关宽度，其余三列按比例铺满整行 */
 .edit-row.has-nr .row-head,
-.edit-row.has-nr .row-controls { grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 84px 30px; }
+.edit-row.has-nr .row-controls { grid-template-columns: 24px repeat(4, minmax(0, 1fr)) 84px 30px; }
 .nr-toggle { display: flex; align-items: center; justify-content: center; }
 /* 测速结果分级配色：绿→黄→橙→红，UDP/未知为灰 */
 .lat { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
@@ -291,7 +291,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .edit-row.dragging { opacity: .5; }
 .row-head, .row-controls {
   display: grid;
-  grid-template-columns: 24px repeat(var(--cols, 3), minmax(0, 1fr)) 30px;
+  grid-template-columns: 24px repeat(var(--cols, 4), minmax(0, 1fr)) 30px;
   gap: 8px;
   align-items: center;
 }

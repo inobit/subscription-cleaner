@@ -42,7 +42,7 @@ describe('规则集依赖收集', () => {
   });
 
   it('loon：标准规则引用规则集时生成 [Remote Rule]', () => {
-    const profile = profileWith([{ rule: 'std-rs' }, { final: 'PROXY' }], 'loon');
+    const profile = profileWith([{ rule: 'std-rs', name: 'openai' }, { final: 'PROXY' }], 'loon');
     const { text, report } = renderLoon({ nodes: [], meta, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
     expect(report.problems).toEqual([]);
     expect(text).toContain('https://w.dev/rules/openai.list?token=t, policy = PROXY, tag = openai, enabled = true');

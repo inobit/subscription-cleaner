@@ -1,5 +1,4 @@
 import type { Meta, ProfileMeta, RuleEntry } from './types.ts';
-import { loonRemoteTag } from '../render/rules.ts';
 
 export interface TagConflict {
   tag: string;
@@ -21,8 +20,7 @@ function remoteRulesetOf(entry: RuleEntry, meta: Meta): string | null {
 
 /**
  * 检查 Loon 配置里 [Remote Rule] 的 tag 是否唯一
- * 同一规则集的 no-resolve 变体用 `<slug>-nr`，因此 slug 与 `<slug>-nr` 同时出现、
- * 或同一变体被两行重复引用，都会产生同 tag 冲突
+ * tag 来自规则行的名称，重复即冲突（含同一规则集被两行用同一名称引用）
  * @param meta 全量元数据
  * @param profile 待校验配置
  * @returns 冲突列表；无冲突返回空数组
@@ -35,7 +33,8 @@ export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[
     if (entry.only && !entry.only.includes('loon')) return;
     const slug = remoteRulesetOf(entry, meta);
     if (!slug) return;
-    const tag = loonRemoteTag(slug, 'noResolve' in entry ? entry.noResolve : undefined);
+    const tag = 'name' in entry ? (entry.name?.trim() ?? '') : '';
+    if (!tag) return;
     const bucket = byTag.get(tag) ?? { rows: [], slugs: new Set<string>() };
     bucket.rows.push(i);
     bucket.slugs.add(slug);

@@ -62,12 +62,20 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   if (finals.length !== 1) add('兜底规则必须恰好一条', 'rules[].final');
   else if (finals[finals.length - 1].i !== visible[visible.length - 1].i) add('兜底规则必须固定在末尾', 'rules[].final');
 
-  // Loon: [Remote Rule] 的 tag 必须唯一（同一规则集的 no-resolve 变体是 `<slug>-nr`）
+  // Loon: [Remote Rule] 的 tag 来自名称，因此规则集行必填且互不重复
   for (const conflict of loonTagConflicts(meta, profile)) {
     add(conflict.reason, 'rules[].ruleset', conflict.rows[conflict.rows.length - 1]);
   }
 
   visible.forEach(({ entry, i }) => {
+    if (target === 'loon') {
+      const slug = 'ruleset' in entry ? entry.ruleset
+        : 'rule' in entry ? (standards.find((r) => r.slug === entry.rule)?.type === 'ruleset' ? entry.rule : null)
+          : 'type' in entry && entry.type === 'ruleset' ? entry.value : null;
+      if (slug && !(('name' in entry ? entry.name : '') ?? '').trim()) {
+        add(`规则集 ${slug} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`, 'rules[].name', i);
+      }
+    }
     if ('type' in entry && !canUseType(entry.type, target, false)) {
       add(`规则类型 ${entry.type} 不支持 ${target}`, 'rules[].type', i);
     }

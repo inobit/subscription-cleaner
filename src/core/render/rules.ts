@@ -28,15 +28,6 @@ function paramsSuffix(params?: string[]): string {
 }
 
 /**
- * Loon 的远程规则 tag：no-resolve 变体用独立 tag，避免同一规则集两种形态撞名
- * @param slug 规则集 slug
- * @param noResolve 是否 no-resolve 变体
- */
-export function loonRemoteTag(slug: string, noResolve?: boolean): string {
-  return noResolve ? `${slug}-nr` : slug;
-}
-
-/**
  * 把配置里的规则条目解析为某一端的实际规则行，并收集它依赖的组/规则集。
  * 规则决定配置拉进哪些组和规则集；节点永远全量内嵌。
  */
@@ -59,11 +50,13 @@ export function resolveRule(
       result.line = `RULE-SET,${entry.ruleset},${entry.policy}${suffix}`;
     } else {
       const rs = meta.rulesets.find((r) => r.slug === entry.ruleset);
+      // Loon 的 [Remote Rule] 用 name 作 tag；no-resolve 只能靠下发内容变体，两行同名即冲突
+      const tag = entry.name?.trim() ?? '';
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${entry.ruleset} 没有 Loon 可用源（mrs-only 不生成 .list）`;
+      } else if (!tag) {
+        result.problem = `规则集 ${entry.ruleset} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`;
       } else {
-        // Loon 的 no-resolve 只能靠下发内容变体实现，同一规则集的两种变体必须是两个独立 tag
-        const tag = loonRemoteTag(entry.ruleset, entry.noResolve);
         result.remote = `${rulesUrl(entry.ruleset, { noResolve: entry.noResolve })}, policy = ${entry.policy}, tag = ${tag}, enabled = true`;
       }
     }
@@ -91,8 +84,9 @@ export function resolveRule(
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${value} 没有 Loon 可用源（mrs-only 不生成 .list）`;
       } else {
-        const tag = loonRemoteTag(value, entry.noResolve);
-        result.remote = `${rulesUrl(value, { noResolve: entry.noResolve })}, policy = ${policy}, tag = ${tag}, enabled = true`;
+        const tag = entry.name?.trim() ?? '';
+        if (!tag) result.problem = `规则集 ${value} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`;
+        else result.remote = `${rulesUrl(value, { noResolve: entry.noResolve })}, policy = ${policy}, tag = ${tag}, enabled = true`;
       }
     } else {
       const line = `${name},${value},${policy}${paramsSuffix(standard.params)}`;
@@ -112,10 +106,12 @@ export function resolveRule(
     if (entry.type === 'ruleset') result.rulesets.push(entry.value);
     if (target === 'loon' && name === '[Remote Rule]') {
       const rs = meta.rulesets.find((r) => r.slug === entry.value);
+      const tag = entry.name?.trim() ?? '';
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${entry.value} 没有 Loon 可用源（mrs-only 不生成 .list）`;
+      } else if (!tag) {
+        result.problem = `规则集 ${entry.value} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`;
       } else {
-        const tag = loonRemoteTag(entry.value, entry.noResolve);
         result.remote = `${rulesUrl(entry.value, { noResolve: entry.noResolve })}, policy = ${policy}, tag = ${tag}, enabled = true`;
       }
     } else {

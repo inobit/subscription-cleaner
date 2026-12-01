@@ -50,9 +50,9 @@ const saveIssues = ref<Array<{ fieldPath: string; rowIndex?: number; reason: str
 
 function normalize(r: any): any {
   if ('final' in r || r.type === 'final') return { kind: 'final', final: r.final ?? r.value };
-  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
-  if ('ruleset' in r) return { kind: 'ruleset', ruleset: r.ruleset, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
-  if ('type' in r) return { kind: 'direct', type: r.type, value: r.value, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
+  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
+  if ('ruleset' in r) return { kind: 'ruleset', ruleset: r.ruleset, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
+  if ('type' in r) return { kind: 'direct', type: r.type, value: r.value, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
   const direct = inlineToRule(r.inline ?? '');
   return { kind: 'direct', ...direct };
 }
@@ -161,6 +161,23 @@ function badStandard(slug?: string): boolean { return Boolean(slug) && !(props.m
 function badGroup(name?: string): boolean {
   return Boolean(name) && ![...(props.meta.groups ?? []).map((g: any) => g.name), ...form.value.localGroups.map((g: any) => g.name)].includes(name);
 }
+/** 规则行是否会在 Loon 里生成 [Remote Rule]（只有它有 tag 概念） */
+function supportsTag(r: any): boolean {
+  if (r.kind === 'ruleset') return true;
+  if (r.kind === 'direct') return r.type === 'ruleset';
+  if (r.kind === 'standard') {
+    const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
+    return rule?.type === 'ruleset';
+  }
+  return false;
+}
+
+/** 标准规则在“内容”列展示它真正的值（域名 / CIDR / 规则集 slug） */
+function standardValue(slug: string): string {
+  const found = (props.meta.rules ?? []).find((r: any) => r.slug === slug);
+  return found ? String(found.value ?? '') : '';
+}
+
 function standardName(slug: string): string {
   const found = (props.meta.rules ?? []).find((r: any) => r.slug === slug);
   return found ? String(found.name || slug) : `旧值：${slug}（已失效）`;
@@ -195,12 +212,17 @@ function addRule(): void { form.value.rules.unshift({ kind: 'direct', type: 'dom
 function changeType(row: any, type: string): void {
   if (type === 'ruleset') {
     Object.assign(row, { kind: 'ruleset', ruleset: row.value ?? row.ruleset ?? '', policy: row.policy ?? '' });
+    if (currentTarget.value === 'loon' && !row.name) row.name = String(row.ruleset ?? '');
   } else {
     Object.assign(row, { kind: 'direct', type, value: row.value ?? '', policy: row.policy ?? '' });
     if (!NO_RESOLVE_TYPES.has(type)) row.noResolve = false;
   }
 }
-function changeRuleset(row: any, slug: string): void { row.ruleset = slug; row.value = slug; }
+function changeRuleset(row: any, slug: string): void {
+  row.ruleset = slug;
+  row.value = slug;
+  if (currentTarget.value === 'loon' && !row.name) row.name = slug;
+}
 function dropRule(index: number): void {
   if (dragIndex.value === null) return;
   const rows = form.value.rules.filter((r: any) => r.kind !== 'final');
@@ -222,6 +244,8 @@ function toggleStandard(rule: any): void {
     rule: rule.slug,
     policy: rule.defaultPolicy ?? '',
     noResolve: Boolean(rule.noResolve),
+    // Loon 的 [Remote Rule] 需要名称作 tag，默认填规则集 slug
+    ...(currentTarget.value === 'loon' && rule.type === 'ruleset' ? { name: String(rule.value ?? '') } : {}),
   });
 }
 function typeOf(row: any): string {
@@ -237,9 +261,10 @@ function build(): any {
   const finals = form.value.rules.filter((r: any) => r.kind === 'final');
   const rules = [...rows, ...finals].map((r: any) => {
     const nr = r.noResolve ? { noResolve: true } : {};
-    if (r.kind === 'ruleset') return { ruleset: r.ruleset, policy: r.policy, ...nr };
-    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}), ...nr };
-    if (r.kind === 'direct') return { type: r.type, value: r.value, ...(r.policy ? { policy: r.policy } : {}), ...nr };
+    const tag = r.name?.trim() ? { name: r.name.trim() } : {};
+    if (r.kind === 'ruleset') return { ruleset: r.ruleset, policy: r.policy, ...nr, ...tag };
+    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}), ...nr, ...tag };
+    if (r.kind === 'direct') return { type: r.type, value: r.value, ...(r.policy ? { policy: r.policy } : {}), ...nr, ...tag };
     return { final: r.final };
   });
   const localGroups = form.value.localGroups
@@ -438,11 +463,12 @@ async function requestClose(): Promise<void> {
         <h3>规则列表</h3>
         <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
         <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
-          <div class="edit-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r) }" :style="{ '--cols': supportsNoResolve(r) ? 4 : 3 }" @dragover.prevent @drop="dropRule(i)">
+          <div class="edit-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r) }" :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)">
             <div class="row-head">
               <span class="head-handle" />
               <span>类型</span>
               <span>内容</span>
+              <span>名称</span>
               <span>策略</span>
               <span v-if="supportsNoResolve(r)">no-resolve</span>
               <span class="head-action" />
@@ -462,7 +488,13 @@ async function requestClose(): Promise<void> {
                   <option value="">选择规则集</option>
                   <option v-for="option in rulesetChoices(r.ruleset)" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
-                <input v-else-if="r.kind === 'standard'" :value="standardName(r.rule)" disabled aria-label="内容" title="来自标准规则库" :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }" />
+                <input v-else-if="r.kind === 'standard'" :value="standardValue(r.rule)" disabled aria-label="内容" :title="`来自标准规则库：${standardName(r.rule)}`" :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }" />
+                <input
+                  v-model="r.name" aria-label="名称" class="mono"
+                  :disabled="!supportsTag(r)"
+                  :placeholder="supportsTag(r) ? (currentTarget === 'loon' ? '必填，作为 Loon tag' : '可选，Loon 用') : '—'"
+                  :title="supportsTag(r) ? (currentTarget === 'loon' ? 'Loon 的 [Remote Rule] tag，必填且不能重复' : 'Loon 的 [Remote Rule] tag，mihomo 输出会忽略它') : '只有规则集引用在 Loon 里需要 tag'"
+                />
                 <select v-model="r.policy" aria-label="策略" title="策略组 / 节点 / 内置策略" :class="{ 'bad-field': badPolicy(r.policy, i) }">
                   <option v-for="opt in selectedPolicy(r.policy ?? '')" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                 </select>

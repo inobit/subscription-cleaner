@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderLoon } from '../../src/core/render/loon.ts';
+import { validateProfileForTarget } from '../../src/core/meta/profile-check.ts';
+import { loonTagConflicts } from '../../src/core/meta/rule-tags.ts';
 import type { Meta, ProfileMeta } from '../../src/core/meta/types.ts';
 
 const meta: Meta = {
@@ -21,78 +23,55 @@ const base = {
   name: 'loon-test', target: 'loon', base: '', groups: [], localGroups: [], extra: {},
 } as unknown as ProfileMeta;
 
-const profile = {
-  ...base,
-  rules: [
-    { ruleset: 'ads', policy: 'PROXY' },
-    { ruleset: 'ads', policy: 'REJECT', noResolve: true },
-    { final: 'PROXY' },
-  ],
-} as unknown as ProfileMeta;
+function profileWith(rules: any[]): ProfileMeta {
+  return { ...base, rules } as unknown as ProfileMeta;
+}
 
-describe('Loon 规则集 no-resolve 变体', () => {
-  it('同一规则集两种变体用不同 tag', () => {
+describe('Loon 规则集名称即 tag', () => {
+  it('同一规则集两种变体用各自名称作为 tag', () => {
+    const profile = profileWith([
+      { ruleset: 'ads', policy: 'PROXY', name: 'ads' },
+      { ruleset: 'ads', policy: 'REJECT', noResolve: true, name: 'ads-nr' },
+      { final: 'PROXY' },
+    ]);
     const { text, report } = renderLoon({ nodes: [], meta, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
     expect(report.problems).toEqual([]);
     expect(text).toContain('https://w.dev/rules/ads.list?token=t, policy = PROXY, tag = ads, enabled = true');
     expect(text).toContain('https://w.dev/rules/ads.list?token=t&nr=1, policy = REJECT, tag = ads-nr, enabled = true');
   });
 
-  it('完全相同的远程规则行合并为一条', () => {
-    const dup = {
-      ...profile,
-      rules: [
-        { ruleset: 'ads', policy: 'PROXY' },
-        { ruleset: 'ads', policy: 'PROXY' },
-        { final: 'PROXY' },
-      ],
-    } as unknown as ProfileMeta;
-    const { text } = renderLoon({ nodes: [], meta, profile: dup, rulesBaseUrl: 'https://w.dev', token: 't' });
-    expect(text.split('tag = ads, enabled = true').length - 1).toBe(1);
-  });
-});
-
-import { loonTagConflicts } from '../../src/core/meta/rule-tags.ts';
-import { validateProfileForTarget } from '../../src/core/meta/profile-check.ts';
-
-describe('Loon 远程规则 tag 冲突校验', () => {
-  it('同一变体被两行引用时报冲突', () => {
-    const dup = {
-      ...profile,
-      rules: [
-        { ruleset: 'ads', policy: 'PROXY' },
-        { ruleset: 'ads', policy: 'PROXY' },
-        { final: 'PROXY' },
-      ],
-    } as unknown as ProfileMeta;
-    expect(loonTagConflicts(meta, dup)).toHaveLength(1);
-    const result = validateProfileForTarget(meta, dup);
-    expect(result.issues.some((i) => i.reason.startsWith('远程规则 tag 冲突') && i.rowIndex === 1)).toBe(true);
+  it('未填名称时报错并定位到行', () => {
+    const profile = profileWith([{ ruleset: 'ads', policy: 'PROXY' }, { final: 'PROXY' }]);
+    const { report } = renderLoon({ nodes: [], meta, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
+    expect(report.problems.some((p) => p.includes('在 Loon 需要名称'))).toBe(true);
+    const issues = validateProfileForTarget(meta, profile).issues;
+    expect(issues.some((i) => i.fieldPath === 'rules[].name' && i.rowIndex === 0)).toBe(true);
   });
 
-  it('slug 与 <slug>-nr 同时存在时报冲突', () => {
-    const collide: Meta = {
-      ...meta,
-      rulesets: [
-        ...meta.rulesets,
-        { slug: 'ads-nr', name: 'Ads NR', behavior: 'classical', sources: [{ url: 'https://example.com/x.list', target: 'loon' }] },
-      ] as Meta['rulesets'],
-    };
-    const p = {
-      ...profile,
-      rules: [
-        { ruleset: 'ads', policy: 'PROXY', noResolve: true },
-        { ruleset: 'ads-nr', policy: 'PROXY' },
-        { final: 'PROXY' },
-      ],
-    } as unknown as ProfileMeta;
-    const conflicts = loonTagConflicts(collide, p);
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].tag).toBe('ads-nr');
+  it('同名两行报 tag 冲突', () => {
+    const profile = profileWith([
+      { ruleset: 'ads', policy: 'PROXY', name: 'same' },
+      { ruleset: 'ads', policy: 'REJECT', noResolve: true, name: 'same' },
+      { final: 'PROXY' },
+    ]);
+    expect(loonTagConflicts(meta, profile)).toHaveLength(1);
+    expect(validateProfileForTarget(meta, profile).issues.some((i) => i.reason.startsWith('远程规则 tag 冲突'))).toBe(true);
   });
 
-  it('不同变体不算冲突', () => {
+  it('不同名称不算冲突', () => {
+    const profile = profileWith([
+      { ruleset: 'ads', policy: 'PROXY', name: 'a' },
+      { ruleset: 'ads', policy: 'REJECT', noResolve: true, name: 'b' },
+      { final: 'PROXY' },
+    ]);
     expect(loonTagConflicts(meta, profile)).toHaveLength(0);
     expect(validateProfileForTarget(meta, profile).issues.filter((i) => i.reason.startsWith('远程规则 tag'))).toEqual([]);
+  });
+
+  it('mihomo 不需要名称，也不受名称影响', () => {
+    const mihomoMeta = { ...meta };
+    const profile = { ...base, target: 'mihomo', rules: [{ ruleset: 'ads', policy: 'PROXY' }, { final: 'PROXY' }] } as unknown as ProfileMeta;
+    const result = validateProfileForTarget(mihomoMeta as Meta, profile);
+    expect(result.issues.filter((i) => i.reason.includes('在 Loon 需要名称'))).toEqual([]);
   });
 });

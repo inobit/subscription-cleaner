@@ -273,7 +273,8 @@ export function lightValidate(meta: Meta, keys?: string[]): string[] {
   for (const [key, status] of Object.entries(impact)) {
     if (keys && !keys.includes(key)) continue;
     for (const issue of status.issues) {
-      if (structural.has(issue.reason) || issue.reason.startsWith('类型 ') || issue.reason.startsWith('远程规则 tag')) {
+      if (structural.has(issue.reason) || issue.reason.startsWith('类型 ')
+        || issue.reason.startsWith('远程规则 tag') || issue.reason.includes('在 Loon 需要名称')) {
         problems.push(`${entityLabel(key)}: ${issue.reason}`);
       }
     }
