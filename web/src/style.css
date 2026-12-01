@@ -195,8 +195,10 @@ label.inline input, .check input { width: auto; margin: 0; }
 }
 .page-header h2 { margin: 0; font-size: 17px; }
 .entity-list { display: flex; flex-direction: column; gap: 8px; }
+.page-actions { display: flex; align-items: center; gap: 8px; }
+.entity-row .row-actions { display: flex; align-items: center; gap: 6px; }
 .entity-row {
-  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; cursor: pointer;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
 }
 .entity-row:hover { background: var(--btn-bg); }
@@ -214,6 +216,29 @@ label.inline input, .check input { width: auto; margin: 0; }
 .edit-row.has-nr .row-head,
 .edit-row.has-nr .row-controls { grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 84px 30px; }
 .nr-toggle { display: flex; align-items: center; justify-content: center; }
+/* 测速结果分级配色：绿→黄→橙→红，UDP/未知为灰 */
+.lat { font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.lat-fast { color: var(--color-success-content, #1d472f); font-weight: 600; }
+.lat-mid { color: var(--color-warning-content, #705322); font-weight: 600; }
+.lat-slow { color: #8a4a13; font-weight: 600; }
+.lat-fail { color: var(--color-error-content, #551d1d); font-weight: 600; }
+.lat-na { color: var(--muted); }
+.lat-running { color: var(--muted); }
+.entity-row .lat { margin-top: 4px; }
+.lat-ok { color: var(--color-success-content, #1d472f); }
+.speed-log { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.input-with-icon { display: flex; align-items: center; gap: 6px; }
+.input-with-icon input { flex: 1; }
+.input-with-icon .icon { flex: 0 0 auto; }
+.yaml-view { max-height: 60vh; overflow: auto; white-space: pre; background: var(--input-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+button .spinner {
+  display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+button.spinning { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
 .preview-block { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .preview-block .result { max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .entity-row .note { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-word; }

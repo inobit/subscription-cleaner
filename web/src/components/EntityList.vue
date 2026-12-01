@@ -13,6 +13,8 @@ interface ListItem {
   note?: string;
   /** note 的严重级别样式：prov-ok / prov-stale / prov-error */
   noteClass?: string;
+  /** 测速结果：文字 + 颜色级别（lat-fast/lat-mid/lat-slow/lat-fail/lat-na） */
+  latency?: { text: string; className: string };
   badges?: Array<string | ListBadge>;
 }
 
@@ -44,26 +46,34 @@ const emit = defineEmits<{
   <section>
     <header class="page-header">
       <h2>{{ title }}</h2>
-      <button class="primary" @click="emit('create')">＋ {{ createLabel ?? '新增' }}</button>
+      <div class="page-actions">
+        <slot name="header-extra" />
+        <button class="primary" @click="emit('create')">＋ {{ createLabel ?? '新增' }}</button>
+      </div>
     </header>
     <div class="entity-list">
-      <button
+      <div
         v-for="item in items"
         :key="item.key"
         class="entity-row"
         :class="{ selected: item.key === selected }"
+        role="button"
+        tabindex="0"
         @click="emit('select', item.key)"
+        @keydown.enter="emit('select', item.key)"
       >
         <span class="body">
           <span class="title">{{ item.title }}</span>
           <span v-if="item.summary" class="summary">{{ item.summary }}</span>
           <span v-if="item.note" class="note" :class="item.noteClass">{{ item.note }}</span>
+          <span v-if="item.latency" class="lat" :class="item.latency.className">{{ item.latency.text }}</span>
           <span v-if="item.badges?.length" class="badges">
             <span v-for="(badge, bi) in item.badges" :key="bi" :class="badgeClass(badge)" :title="badgeTitle(badge)">{{ badgeText(badge) }}</span>
           </span>
         </span>
+        <span class="row-actions"><slot name="row-extra" :entry="item" /></span>
         <span class="arrow">›</span>
-      </button>
+      </div>
       <p v-if="!items.length" class="empty">{{ emptyText ?? '暂无条目，点击右上角新增。' }}</p>
     </div>
   </section>

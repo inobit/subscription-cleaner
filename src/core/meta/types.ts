@@ -53,6 +53,8 @@ export interface StandardRule {
   value: string;
   params?: string[];
   defaultPolicy?: string;
+  /** IP 类标准规则在配置里默认带 no-resolve；配置规则行可单独覆盖 */
+  noResolve?: boolean;
 }
 
 export type RuleEntry =

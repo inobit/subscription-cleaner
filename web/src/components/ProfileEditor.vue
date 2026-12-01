@@ -220,7 +220,12 @@ function standardEnabled(slug: string): boolean {
 }
 function toggleStandard(rule: any): void {
   if (standardEnabled(rule.slug)) form.value.rules = form.value.rules.filter((r: any) => !(r.kind === 'standard' && r.rule === rule.slug));
-  else form.value.rules.unshift({ kind: 'standard', rule: rule.slug, policy: rule.defaultPolicy ?? '' });
+  else form.value.rules.unshift({
+    kind: 'standard',
+    rule: rule.slug,
+    policy: rule.defaultPolicy ?? '',
+    noResolve: Boolean(rule.noResolve),
+  });
 }
 function typeOf(row: any): string {
   if (row.kind === 'final') return finalName.value;

@@ -143,7 +143,7 @@ describe('Shared Services', () => {
       const cache = createMockCache();
       const logger = createMockLogger();
 
-      const result = await aggregateSubscriptions([], ['trojan://pass@1.2.3.4:443#t'], cache, logger);
+      const result = await aggregateSubscriptions([], ['vmess://eyJhZGQiOiIxLjIuMy40In0=#t'], cache, logger);
 
       expect(result).toHaveLength(0);
     });

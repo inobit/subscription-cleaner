@@ -51,7 +51,11 @@ export function parseHysteria2Uri(uri: string): ProxyNode | null {
 
   // 无认证服务端允许省略 auth
   if (auth) node.password = auth;
-  if (normalized.ports) node.ports = normalized.ports;
+
+  // 端口跳变有两种写法：authority 里写 443,5000-6000，或查询参数 mport/ports
+  const mport = params.get('mport') ?? params.get('ports') ?? '';
+  const portSpecValue = normalized.ports || (mport && parsePortSpec(mport) !== null ? mport : '');
+  if (portSpecValue) node.ports = portSpecValue;
 
   const sni = params.get('sni');
   if (sni) node.sni = sni;

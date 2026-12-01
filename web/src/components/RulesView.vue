@@ -16,7 +16,7 @@ const props = defineProps<{
   impact?: ImpactMap;
 }>();
 
-const blank = () => ({ slug: '', name: '', type: 'domain-suffix', value: '', defaultPolicy: '' });
+const blank = () => ({ slug: '', name: '', type: 'domain-suffix', value: '', defaultPolicy: '', noResolve: false });
 const form = reactive(blank());
 const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
@@ -27,7 +27,7 @@ const items = computed(() => (props.meta.rules ?? []).map((r: any) => {
   return {
     key: String(r.slug),
     title: r.name || r.slug,
-    summary: `${ruleTypeLabel(r.type)} · ${r.value}${r.defaultPolicy ? ` · 默认策略 ${r.defaultPolicy}` : ''}`,
+    summary: `${ruleTypeLabel(r.type)} · ${r.value}${r.defaultPolicy ? ` · 默认策略 ${r.defaultPolicy}` : ''}${r.noResolve ? ' · no-resolve' : ''}`,
     badges: [
       ruleTypeName(r.type),
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
@@ -77,9 +77,18 @@ async function save(): Promise<void> {
   try {
     const next = JSON.parse(JSON.stringify(props.meta));
     next.rules = next.rules ?? [];
-    const item = { ...form };
+    const item = { ...form, ...(form.noResolve ? {} : { noResolve: false }) };
     const i = next.rules.findIndex((r: any) => r.slug === editing.value);
     if (i >= 0) next.rules[i] = item; else next.rules.push(item);
+    // 标准规则的 no-resolve 与配置里引用它的规则行保持一致
+    for (const profile of next.profiles ?? []) {
+      for (const row of profile.rules ?? []) {
+        if ('rule' in row && row.rule === item.slug) {
+          if (item.noResolve) row.noResolve = true;
+          else delete row.noResolve;
+        }
+      }
+    }
     await props.save(next);
     toast.info('标准规则已保存');
     close();
@@ -112,6 +121,10 @@ async function remove(): Promise<void> {
     <label v-if="isRulesetType">规则集<select v-model="form.value" class="mono"><option value=""></option><option v-for="o in rulesetOptions" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>
     <label v-else>内容（域名 / CIDR）<input v-model="form.value" class="mono" /></label>
     <label>默认策略（组 / 内置策略，可留空表示无默认策略）<select v-model="form.defaultPolicy" :class="{ 'bad-field': hasIssue(impact, 'rule', editing, 'defaultPolicy') || (!!form.defaultPolicy && !defaultPolicyOptions.some((p) => p.value === form.defaultPolicy)) }"><option value=""></option><option v-for="p in defaultPolicyOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label>
+    <label class="check">
+      <input type="checkbox" v-model="form.noResolve" /> 默认启用 no-resolve（IP 类目标不解析域名）
+    </label>
     <p class="note">标准规则在配置中只被引用；引用后其依赖的组与规则集会自动进入配置。</p>
+    <p class="note">no-resolve 会写入所有引用该标准规则的配置规则行；配置里仍可单独关闭或打开。</p>
   </EntityDrawer>
 </template>

@@ -9,6 +9,11 @@ import { feasibilityMap, targetFeasible } from '../core/meta/rule-sources.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
 import { aggregateSubscriptions } from '../services/subscription-worker.ts';
+import { parseProxyUri } from '../core/parser/uri.ts';
+import { toShareLink } from '../core/render/share-link.ts';
+import { nodesToYaml } from '../core/render/node-yaml.ts';
+import { parseClash } from '../core/parser/clash.ts';
+import { decodeBase64 } from '../core/parser/base64.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
 import type { Meta, ProfileMeta, RuleSetMeta, Target } from '../core/meta/types.ts';
@@ -175,6 +180,24 @@ export function createAdminRouter(): Hono {
     if (!Number.isInteger(id) || !(await store(c).deleteProxy(id))) return c.json({ error: `节点不存在: ${id}` }, 404);
     return c.json({ ok: true });
   });
+  /** 分享链接 → 节点对象（与后端聚合走同一套解析器，避免前端重复实现导致丢字段） */
+  admin.post('/proxies/parse', async (c) => {
+    const body = await c.req.json().catch(() => ({})) as { link?: string };
+    const link = String(body.link ?? '').trim();
+    if (!link) return c.json({ error: '链接为空' }, 400);
+    const node = parseProxyUri(link);
+    if (!node) return c.json({ error: '链接无法解析（协议不支持或缺少关键参数）' }, 400);
+    return c.json({ node });
+  });
+
+  /** 节点对象 → 分享链接（与解析器互为逆运算；协议表达不了时返回 400） */
+  admin.post('/proxies/link', async (c) => {
+    const body = await c.req.json().catch(() => ({})) as { node?: Record<string, unknown> };
+    const link = toShareLink(body.node as any);
+    if (!link) return c.json({ error: '该节点无法用分享链接完整表达' }, 400);
+    return c.json({ link });
+  });
+
   admin.put('/proxies', async (c) => {
     const body = await c.req.json() as { proxies: Parameters<D1ConfigStore['saveProxies']>[0] };
     await store(c).saveProxies(body.proxies ?? []);
@@ -201,33 +224,72 @@ export function createAdminRouter(): Hono {
     return c.json({ ok: true, testUrl });
   });
 
-  /** 订阅源预览 + 测速：拉一次上游，返回耗时、节点数与内容片段 */
+  /**
+   * 订阅源预览：抓一次上游，把内容归一化成节点并输出 Clash YAML
+   * 支持三种上游形态：裸分享链接、base64(分享链接换行分隔)、Clash YAML
+   */
   admin.get('/sources/:tag/preview', async (c) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
     const tag = decodeURIComponent(c.req.param('tag'));
     const source = (await store.getSources()).find((s) => s.tag === tag);
     if (!source) return c.json({ error: `订阅源不存在: ${tag}` }, 404);
+
     const started = Date.now();
+    let text = '';
+    let status = 0;
     try {
-      const res = await fetch(source.url, { headers: { 'User-Agent': 'clash-verge/1.0', Accept: '*/*' } });
-      const text = await res.text();
-      const ms = Date.now() - started;
-      const { getParser } = await import('../services/shared.ts');
-      const parser = getParser(source.protocol);
-      const parsed = parser ? parser(text) : { success: false, nodes: [] as unknown[] };
-      return c.json({
-        ok: res.ok,
-        status: res.status,
-        ms,
-        bytes: text.length,
-        nodeCount: parsed.success ? parsed.nodes.length : 0,
-        sampleNames: (parsed.success ? parsed.nodes : []).slice(0, 8).map((n: any) => String(n.name ?? '')),
-        raw: text.slice(0, 2000),
+      const res = await fetch(source.url, {
+        headers: { 'User-Agent': 'clash-verge/1.0', Accept: '*/*' },
+        redirect: 'follow',
       });
+      status = res.status;
+      text = await res.text();
     } catch (error) {
-      return c.json({ ok: false, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) }, 502);
+      return c.json({ ok: false, status, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) }, 502);
     }
+
+    const body = text.trim();
+    const nodes: Array<Record<string, unknown>> = [];
+    let detected = 'unknown';
+
+    const looksLikeYaml = /(^|\n)\s*proxies\s*:/.test(body);
+    if (looksLikeYaml) {
+      const parsed = parseClash(body);
+      if (parsed.success) { nodes.push(...parsed.nodes); detected = 'clash-yaml'; }
+    } else {
+      for (const candidate of [{ content: body, name: 'text' }, { content: decodeBase64(body), name: 'base64' }]) {
+        const content = String(candidate.content ?? '').trim();
+        if (!content || !/^(vless|vmess|trojan|ss|hysteria2|hy2|ssr):\/\//im.test(content)) continue;
+        detected = candidate.name === 'base64' ? 'base64-uri-list' : 'uri-list';
+        for (const line of content.split(/\r?\n/)) {
+          const uri = line.trim();
+          if (!uri) continue;
+          const node = parseProxyUri(uri);
+          if (node) nodes.push(node as unknown as Record<string, unknown>);
+        }
+        break;
+      }
+    }
+
+    return c.json({
+      ok: status >= 200 && status < 300,
+      status,
+      ms: Date.now() - started,
+      bytes: text.length,
+      detected,
+      nodeCount: nodes.length,
+      yaml: nodes.length ? nodesToYaml(nodes as any) : '',
+      // 供前端逐个测连通性：只暴露探测需要的字段
+      targets: nodes.map((n, i) => ({
+        index: i,
+        name: String(n.name ?? ''),
+        type: String(n.type ?? ''),
+        server: String(n.server ?? ''),
+        port: Number(n.port ?? 0),
+      })),
+      raw: text.length > 4000 ? `${text.slice(0, 4000)}\n…（共 ${text.length} 字节）` : text,
+    });
   });
 
   /** 节点连通性测试：Worker 不能走代理，只能测 server:port 的 TCP/HTTP 可达性与耗时 */

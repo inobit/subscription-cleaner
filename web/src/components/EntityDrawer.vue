@@ -53,6 +53,7 @@ onUnmounted(() => {
       <section class="drawer" role="dialog" aria-modal="true" :aria-label="title">
         <header class="drawer-head">
           <h2>{{ title }}</h2>
+          <slot name="header-actions" />
           <button v-if="deleteLabel" class="danger" :title="`删除${deleteLabel}`" @click="emit('delete')">删除</button>
           <button class="icon" title="关闭（Esc）" @click="requestClose">✕</button>
         </header>

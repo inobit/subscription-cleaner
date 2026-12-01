@@ -1,6 +1,8 @@
 import type { ManualProxyEntry, ProxyNode } from '../types.ts';
 import { getUriScheme } from './uri-utils.ts';
 import { parseHysteria2Uri } from './hysteria2.ts';
+import { parseShadowsocksUri } from './shadowsocks.ts';
+import { parseTrojanUri } from './trojan.ts';
 import { parseVlessUri } from './vless.ts';
 
 /** 日志接口（只用到 warn，避免 core 依赖 services 层） */
@@ -21,6 +23,10 @@ export function parseProxyUri(uri: string): ProxyNode | null {
     case 'hysteria2':
     case 'hy2':
       return parseHysteria2Uri(uri);
+    case 'trojan':
+      return parseTrojanUri(uri);
+    case 'ss':
+      return parseShadowsocksUri(uri);
     default:
       return null;
   }

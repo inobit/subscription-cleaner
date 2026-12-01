@@ -83,3 +83,61 @@ const userInfo = decodeBase64(decodeURIComponent(url.username));
     return { success: false, nodes: [], error: `Shadowsocks解析错误: ${message}` };
   }
 }
+
+/**
+ * 解析单条 Shadowsocks 分享链接（SIP002，订阅内容解析走 parseShadowsocks）
+ * 支持 ss://base64(method:password)@server:port#name 与 ss://method:password@server:port#name
+ * @param uri 分享链接原文
+ * @returns 节点对象；链接非法或缺少加密方式时返回 null
+ */
+export function parseShadowsocksUri(uri: string): ProxyNode | null {
+  const trimmed = uri.trim();
+  if (!/^ss:\/\//i.test(trimmed)) return null;
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  const server = url.hostname.replace(/^\[|\]$/g, '');
+  const port = Number.parseInt(url.port, 10);
+  if (!server || !Number.isInteger(port) || port <= 0) return null;
+
+  let method = '';
+  let password = '';
+  if (url.username) {
+    // 标准 SIP002：userinfo 是 base64(method:password)
+    const decoded = decodeBase64(decodeURIComponent(url.username));
+    const colon = decoded.indexOf(':');
+    method = decoded.slice(0, colon);
+    password = decoded.slice(colon + 1);
+  }
+  if (!method || !password) return null;
+
+  const node: ProxyNode = {
+    name: decodeURIComponent(url.hash.slice(1)) || `ss-${server}-${port}`,
+    type: 'ss',
+    server,
+    port,
+    cipher: method,
+    password,
+    udp: true,
+  };
+
+  // plugin 形如 obfs;obfs=tls;obfs-host=example.com，mihomo 侧是 plugin + plugin-opts 对象
+  const plugin = url.searchParams.get('plugin');
+  if (plugin) {
+    const [name, ...rest] = plugin.split(';').filter(Boolean);
+    node.plugin = name;
+    const opts: Record<string, string> = {};
+    for (const item of rest) {
+      const index = item.indexOf('=');
+      if (index > 0) opts[item.slice(0, index)] = item.slice(index + 1);
+    }
+    if (Object.keys(opts).length) node['plugin-opts'] = opts;
+  }
+
+  return node;
+}
