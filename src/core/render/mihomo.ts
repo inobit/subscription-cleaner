@@ -50,7 +50,7 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
     }
   }
 
-  const allRulesets = [...meta.rulesets, ...(profile.localRulesets ?? [])];
+  const allRulesets = meta.rulesets;
   const metaForRules = { ...meta, rulesets: allRulesets };
   const deps = collectRuleDependencies(profile, metaForRules, 'mihomo');
   const localGroups = profile.localGroups ?? [];
@@ -62,7 +62,7 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
   const selected = [...selectedMap.values()];
   const groups = expandGroups(nodes, allGroups, selected, 'mihomo', report);
   const rulesetByName = new Map(allRulesets.map((r) => [r.slug, r]));
-  const usedSlugs = new Set<string>([...deps.rulesets, ...(profile.extraRulesets ?? [])]);
+  const usedSlugs = new Set<string>(deps.rulesets);
 
   const rules: string[] = [];
   for (const entry of profile.rules) {

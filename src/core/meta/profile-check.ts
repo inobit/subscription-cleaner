@@ -27,7 +27,7 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   };
 
   const groups = [...meta.groups, ...(profile.localGroups ?? [])];
-  const rulesets = [...meta.rulesets, ...(profile.localRulesets ?? [])];
+  const rulesets = meta.rulesets;
   const standards = meta.rules ?? [];
   const policyOk = (policy?: string): boolean => {
     if (!policy) return true;
@@ -53,12 +53,6 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
         add(`内置策略 ${member.builtin} 不支持 ${target}`, `localGroups[${gi}].members[].builtin`, mi);
       }
     });
-  });
-
-  (profile.extraRulesets ?? []).forEach((slug, i) => {
-    const rs = rulesets.find((r) => r.slug === slug);
-    if (!rs) add(`规则集 ${slug} 不存在`, 'extraRulesets[]', i);
-    else if (!targetFeasible(rs.sources, target)) add(`规则集 ${slug} 不支持 ${target}`, 'extraRulesets[]', i);
   });
 
   const visible = profile.rules.map((entry, i) => ({ entry, i }))

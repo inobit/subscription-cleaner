@@ -170,7 +170,7 @@ export function renderLoon(options: RenderOptions): LoonOutput {
     }
   }).filter(Boolean));
 
-  const allRulesets = [...meta.rulesets, ...(profile.localRulesets ?? [])];
+  const allRulesets = meta.rulesets;
   const metaForRules = { ...meta, rulesets: allRulesets };
   const deps = collectRuleDependencies(profile, metaForRules, 'loon');
   const localGroups = profile.localGroups ?? [];

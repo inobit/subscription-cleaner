@@ -83,9 +83,7 @@ export interface ProfileMeta {
   /** 本配置专用策略组：编辑方式与组库一致，随配置一起存储与渲染 */
   localGroups?: GroupMeta[];
   /** 本配置专用规则集：与标准规则集库一同参与规则引用 */
-  localRulesets?: RuleSetMeta[];
   rules: RuleEntry[];
-  extraRulesets?: string[];
 }
 
 export interface Meta {

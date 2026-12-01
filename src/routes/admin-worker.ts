@@ -353,7 +353,6 @@ export function createAdminRouter(): Hono {
     const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
     const allRulesets = [
       ...(meta?.rulesets ?? []),
-      ...(meta?.profiles ?? []).flatMap((profile) => profile.localRulesets ?? []),
     ];
     const provenance: Record<string, Record<string, unknown>> = {};
     for (const ruleset of allRulesets) {

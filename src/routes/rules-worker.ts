@@ -88,10 +88,7 @@ export function createRulesRouter(): Hono {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
     const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
-    const rulesets = [
-      ...(meta?.rulesets ?? []),
-      ...(meta?.profiles ?? []).flatMap((profile) => profile.localRulesets ?? []),
-    ];
+    const rulesets = meta?.rulesets ?? [];
     const result: Record<string, Record<string, ProvEntry>> = {};
     for (const ruleset of rulesets) {
       for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
@@ -119,8 +116,7 @@ export function createRulesRouter(): Hono {
 
     const store = new D1ConfigStore(env.CONFIG_DB);
     const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
-    const ruleset = meta?.rulesets.find((r: RuleSetMeta) => r.slug === slug)
-      ?? meta?.profiles.flatMap((p) => p.localRulesets ?? []).find((r) => r.slug === slug);
+    const ruleset = meta?.rulesets.find((r: RuleSetMeta) => r.slug === slug);
     if (!ruleset) return c.json({ error: `规则集不存在: ${slug}` }, 404);
 
     const fingerprint = sourceFingerprint(ruleset);

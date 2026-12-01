@@ -22,10 +22,11 @@ const loading = ref(false);
 /** 同一条错误只提示一次，避免 focus 刷新时反复弹 */
 const lastError = ref('');
 const syncing = ref(false);
-const batchTesting = ref(false);
 /** 本次会话内测速结果，优先于库里的 lastTest */
 const session = ref<Record<number, { text: string; className: string }>>({});
 const testingIds = ref<Record<number, boolean>>({});
+/** 组/全局测速时只让对应按钮转圈，行内按钮只在测到该行时转 */
+const groupTesting = ref<Record<string, boolean>>({});
 
 const nodeOpen = ref(false);
 const editingNode = ref<StoredNode | null>(null);
@@ -142,9 +143,9 @@ async function testNode(node: StoredNode): Promise<void> {
   }
 }
 
-async function testGroup(list: StoredNode[]): Promise<void> {
-  if (batchTesting.value || !list.length) return;
-  batchTesting.value = true;
+async function testGroup(list: StoredNode[], key = ''): Promise<void> {
+  if (groupTesting.value[key] || !list.length) return;
+  groupTesting.value[key] = true;
   try {
     let cursor = 0;
     const worker = async (): Promise<void> => {
@@ -157,12 +158,12 @@ async function testGroup(list: StoredNode[]): Promise<void> {
     await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
     toast.info(`测速完成：${list.length} 个节点`);
   } finally {
-    batchTesting.value = false;
+    groupTesting.value[key] = false;
   }
 }
 
 async function testAll(): Promise<void> {
-  await testGroup(nodes.value.filter((n) => n.enabled));
+  await testGroup(nodes.value.filter((n) => n.enabled), '__all__');
 }
 
 function openNode(node: StoredNode | null): void {
@@ -226,8 +227,8 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
     <header class="page-header">
       <span class="note" style="margin-right:auto">{{ total }} 个节点 · 启用 {{ enabledCount }}</span>
       <div class="page-actions">
-        <button class="with-icon" :disabled="batchTesting || !total" title="测试所有启用节点" @click="testAll">
-          <span v-if="batchTesting" class="spinner" aria-hidden="true" />测速
+        <button class="with-icon" :disabled="groupTesting['__all__'] || !total" title="测试所有启用节点" @click="testAll">
+          <span v-if="groupTesting['__all__']" class="spinner" aria-hidden="true" />测速
         </button>
         <button title="新增节点源" @click="createSource">＋ 新增节点源</button>
         <button class="primary" title="新增手动节点" @click="openNode(null)">＋ 新增节点</button>
@@ -249,8 +250,8 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
                 <span v-if="syncing" class="spinner" aria-hidden="true" />同步
               </button>
             </template>
-            <button class="with-icon" :disabled="batchTesting || !group.nodes.length" title="测试该组节点" @click="testGroup(group.nodes)">
-              <span v-if="batchTesting" class="spinner" aria-hidden="true" />测速
+            <button class="with-icon" :disabled="groupTesting[group.tag] || !group.nodes.length" title="测试该组节点" @click="testGroup(group.nodes, group.tag)">
+              <span v-if="groupTesting[group.tag]" class="spinner" aria-hidden="true" />测速
             </button>
             <button v-if="group.tag" title="节点源设置" @click="openSource(group.tag)">源设置</button>
           </div>

@@ -46,7 +46,6 @@ const extraSnapshot = ref('{}');
 const mode = ref<'object' | 'link'>('object');
 const link = ref('');
 const linkSnapshot = ref('');
-const latency = ref('');
 const testing = ref(false);
 const linkInput = ref<HTMLTextAreaElement | null>(null);
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value
@@ -227,12 +226,16 @@ async function testNode(server: string, port: number, type?: string): Promise<{ 
 async function testCurrent(): Promise<void> {
   if (!form.server) { toast.warn('先填写 server'); return; }
   testing.value = true;
-  latency.value = '测速中…';
   try {
     const res = await testNode(form.server, Number(form.port), form.type);
-    latency.value = res.text;
     const ms = Number.parseInt(res.text, 10);
-    if (editingId.value) await put(`/nodes/${editingId.value}/test`, { ms: Number.isFinite(ms) ? ms : null, ok: Number.isFinite(ms) }).catch(() => undefined);
+    if (editingId.value) {
+      await put(`/nodes/${editingId.value}/test`, { ms: Number.isFinite(ms) ? ms : null, ok: Number.isFinite(ms) })
+        .catch(() => undefined);
+    }
+    if (isUdpType(form.type)) toast.info('Hysteria2 走 UDP，不做 TCP 连通性测试');
+    else if (res.ok) toast.info(`连通：${res.text}`);
+    else toast.error('不通：Worker 直连该端口失败');
   } finally {
     testing.value = false;
   }
@@ -287,7 +290,6 @@ watch(() => props.open, (open) => {
   if (!open) return;
   editingId.value = props.nodeId;
   sourceLabel.value = props.sourceLabel;
-  latency.value = '';
   mode.value = 'object';
   const data = props.node ? JSON.parse(JSON.stringify(props.node)) : null;
   Object.assign(form, blank());
@@ -311,10 +313,6 @@ async function save(): Promise<void> {
     validate(node);
     if (editingId.value) {
       await put(`/nodes/${editingId.value}`, { data: node });
-      if (latency.value && !latency.value.includes('中')) {
-        const ms = Number.parseInt(latency.value, 10);
-        await put(`/nodes/${editingId.value}/test`, { ms: Number.isFinite(ms) ? ms : null, ok: Number.isFinite(ms) });
-      }
     } else {
       await post('/nodes', node);
     }
@@ -339,7 +337,6 @@ async function save(): Promise<void> {
       >
         <span v-if="testing" class="spinner" aria-hidden="true" />{{ testing ? '测速中…' : '测速' }}
       </button>
-      <span v-if="latency" class="lat" :class="latencyClass(Number.parseInt(latency, 10) || 9999)">{{ latency }}</span>
     </template>
 
     <div class="actions">

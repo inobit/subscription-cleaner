@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 
 /** 只读的通用抽屉：用于 YAML 预览这类纯展示内容 */
-defineProps<{ open: boolean; title: string }>();
+withDefaults(defineProps<{ open: boolean; title: string; fill?: boolean }>(), { fill: false });
 const emit = defineEmits<{ (e: 'close'): void }>();
 
 const maskPressed = ref(false);
@@ -22,7 +22,7 @@ function onMaskClick(event: MouseEvent): void {
           <slot name="head" />
           <button class="icon" title="关闭（Esc）" @click="emit('close')">✕</button>
         </header>
-        <div class="drawer-body"><slot /></div>
+        <div class="drawer-body" :class="{ fill }"><slot /></div>
       </section>
     </div>
   </Teleport>

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import SheetDialog from './SheetDialog.vue';
 import CopyButton from './CopyButton.vue';
+import EyeIcon from './EyeIcon.vue';
 import { api, del, post, put } from '../api';
 import { askConfirm, toast } from '../notify';
 
@@ -129,7 +130,9 @@ async function syncNow(): Promise<void> {
     <label>订阅 URL</label>
     <div class="input-with-icon">
       <input v-model="form.url" class="mono" placeholder="https://…" />
-      <button class="icon" :disabled="isNew || previewLoading" title="预览：内容自动识别后转成 YAML 节点" @click="runPreview">👁</button>
+      <button class="mini-btn" :disabled="isNew || previewLoading" title="预览：内容自动识别后转成 YAML 节点" @click="runPreview">
+        <span v-if="previewLoading" class="spinner" aria-hidden="true" /><EyeIcon v-else />
+      </button>
     </div>
     <label>节点名 prefix<input v-model="form.prefix" class="mono" placeholder="可选，例如 机场A" /></label>
     <label class="check"><input type="checkbox" v-model="form.enabled" /> 启用该节点源</label>
@@ -140,7 +143,7 @@ async function syncNow(): Promise<void> {
 
   </EntityDrawer>
 
-  <SheetDialog :open="previewOpen" :title="`${form.tag} 的节点`" @close="previewOpen = false">
+  <SheetDialog :open="previewOpen" :title="`${form.tag} 的节点`" fill @close="previewOpen = false">
     <template #head>
       <CopyButton :text="previewYaml" title="复制 YAML" />
     </template>

@@ -23,7 +23,7 @@ function groupRefs(groups: Array<{ name: string; members: Array<Record<string, u
 export function validateMeta(meta: Meta, nodes: ProxyNode[] = []): ValidationResult {
   const problems: string[] = [];
   const warnings: string[] = [];
-  const rulesets = new Map([...meta.rulesets, ...meta.profiles.flatMap((p) => p.localRulesets ?? [])].map((r) => [r.slug, r]));
+  const rulesets = new Map(meta.rulesets.map((r) => [r.slug, r]));
   const standardRules = new Map((meta.rules ?? []).map((r) => [r.slug, r]));
   const selectedGroups = new Set(meta.profiles.flatMap((p) => p.groups.map((g) => g.group)));
   const localGroups = meta.profiles.flatMap((p) => p.localGroups ?? []);

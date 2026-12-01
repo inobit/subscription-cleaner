@@ -20,13 +20,13 @@ describe('配置按 target 严格校验', () => {
     expect(validateProfileForTarget({ ...meta, profiles: [ok] }, ok).problems).toEqual([]);
   });
 
-  it('额外规则集只声明，mrs-only 对 loon 报错', () => {
+  it('规则集只有 mihomo 源时对 loon 报错', () => {
     const rsMeta: Meta = {
       ...meta,
       rulesets: [{ slug: 'private', name: 'Private', behavior: 'classical', sources: [{ url: 'https://example.com/p.mrs', target: 'mihomo' }] }],
     };
-    const p: ProfileMeta = { ...baseProfile, rules: [{ final: 'DIRECT' }], extraRulesets: ['private'] };
+    const p: ProfileMeta = { ...baseProfile, rules: [{ ruleset: 'private', policy: 'DIRECT' }, { final: 'DIRECT' }] };
     const result = validateProfileForTarget({ ...rsMeta, profiles: [p] }, p);
-    expect(result.issues.some((i) => i.fieldPath === 'extraRulesets[]')).toBe(true);
+    expect(result.problems.length).toBeGreaterThan(0);
   });
 });

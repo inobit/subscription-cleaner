@@ -231,10 +231,14 @@ label.inline input, .check input { width: auto; margin: 0; }
 .entity-row .lat { margin-top: 4px; }
 .lat-ok { color: var(--color-success-content, #1d472f); }
 .speed-log { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
-.input-with-icon { display: flex; align-items: center; gap: 6px; }
+.input-with-icon { display: flex; align-items: center; gap: 6px; padding-left: 10px; }
 .input-with-icon input { flex: 1; }
 .input-with-icon .icon { flex: 0 0 auto; }
 .yaml-view { max-height: 60vh; overflow: auto; white-space: pre; background: var(--input-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+/* 预览类抽屉：内容撑满剩余高度，不留空白 */
+.drawer-body.fill { display: flex; flex-direction: column; gap: 8px; }
+.drawer-body.fill .yaml-view { flex: 1; min-height: 0; max-height: none; }
+.drawer-body.fill .empty { flex: 1; }
 button .spinner {
   display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px;
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;

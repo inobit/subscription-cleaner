@@ -63,7 +63,7 @@ export function standardRuleTargets(
   const byType = (['mihomo', 'loon'] as RuleTarget[]).filter((t) => typeSupports(rule.type, t));
   result = result.filter((t) => byType.includes(t));
   if (rule.type === 'ruleset') {
-    const groups = [...(meta.profiles ?? []).flatMap((p: any) => p.localRulesets ?? [])];
+    const groups: any[] = [];
     const rs = [...(meta.rulesets ?? []), ...groups].find((r: any) => r.slug === rule.value);
     if (!rs) return [];
     result = result.filter((t) => rulesetTargetList(rs.sources).includes(t));

@@ -77,7 +77,6 @@ function dependencies(meta: Meta): Map<string, Set<string>> {
         if ('group' in member) add(key, entityKey('group', member.group));
       }
     }
-    for (const slug of profile.extraRulesets ?? []) add(key, entityKey('ruleset', slug));
     for (const entry of profile.rules) {
       if ('ruleset' in entry) {
         add(key, entityKey('ruleset', entry.ruleset));
@@ -174,9 +173,6 @@ function ownProblems(meta: Meta): ImpactMap {
           put('profile', profile.name, `子组 ${member.group} 不存在`, `localGroups[${gi}].members[].group`, mi);
         }
       });
-    });
-    (profile.extraRulesets ?? []).forEach((slug, i) => {
-      if (!rulesets.has(slug)) put('profile', profile.name, `规则集 ${slug} 不存在`, 'extraRulesets[]', i);
     });
     profile.rules.forEach((entry, i) => {
       if ('ruleset' in entry && !rulesets.has(entry.ruleset)) {

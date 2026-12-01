@@ -38,7 +38,7 @@ const LOON_DEFAULT_EXTRA = {
 } as Record<string, string | number | boolean>;
 const blank = () => ({
   name: '', target: 'mihomo' as RuleTarget, base: '',
-  localGroups: [] as any[], localRulesets: [] as any[], rules: [] as any[], extraRulesets: [] as string[],
+  localGroups: [] as any[], rules: [] as any[],
   extra: {} as Record<string, Record<string, string | number | boolean>>,
 });
 const form = ref(blank());
@@ -89,7 +89,7 @@ watch(() => form.value.target, () => { void loadNodes(); });
 const availableStandardRules = computed(() => (props.meta.rules ?? []).filter((r: any) =>
   standardRuleTargets(r, props.meta).includes(currentTarget.value)));
 const rulesetOptions = computed<SelectOption[]>(() => [
-  ...(props.meta.rulesets ?? []), ...form.value.localRulesets,
+  ...(props.meta.rulesets ?? []),
 ].filter((r: any) => rulesetFeasible(r, currentTarget.value)).map((r: any) => ({
   value: String(r.slug), label: String(r.name || r.slug),
 })));
@@ -115,7 +115,6 @@ function initialize(profile: any | null): void {
   const next = blank();
   if (profile) Object.assign(next, JSON.parse(JSON.stringify(profile)));
   next.localGroups = (profile?.localGroups ?? []).map((g: any) => ({ ...g, members: g.members ?? [], extra: g.extra ?? {} }));
-  next.localRulesets = JSON.parse(JSON.stringify(profile?.localRulesets ?? []));
   next.extra = JSON.parse(JSON.stringify(profile?.extra ?? {}));
   if (next.target === 'loon' && !next.extra.loon) next.extra.loon = { ...LOON_DEFAULT_EXTRA };
   const normalized = (profile?.rules ?? []).map(normalize);
@@ -151,7 +150,7 @@ function badPolicy(policy?: string, rowIndex?: number): boolean {
 }
 function badRuleset(slug?: string): boolean {
   if (!slug) return false;
-  const found = [...(props.meta.rulesets ?? []), ...form.value.localRulesets].find((r: any) => r.slug === slug);
+  const found = (props.meta.rulesets ?? []).find((r: any) => r.slug === slug);
   return !found || !rulesetFeasible(found, form.value.target as RuleTarget);
 }
 function badType(row: any): boolean {
@@ -168,12 +167,6 @@ function standardName(slug: string): string {
 }
 
 function addLocalGroup(): void { form.value.localGroups.push({ name: '', type: 'select', members: [], extra: {} }); }
-function addLocalRuleset(): void { form.value.localRulesets.push({ slug: '', name: '', behavior: 'classical', sources: [] }); }
-function dropLocalRuleset(index: number): void { form.value.localRulesets.splice(index, 1); }
-function addExtraRuleset(): void { form.value.extraRulesets.push(''); }
-function dropExtraRuleset(index: number): void { form.value.extraRulesets.splice(index, 1); }
-function addLocalSource(rs: any): void { rs.sources.push({ url: '', target: 'mihomo' }); }
-function dropLocalSource(rs: any, index: number | string): void { rs.sources.splice(Number(index), 1); }
 function addMember(group: any, kind: string): void {
   const m: any = kind === 'node' ? { node: '' }
     : kind === 'group' ? { group: '' }
@@ -258,7 +251,7 @@ function build(): any {
     }));
   return {
     name: form.value.name, target: form.value.target, base: form.value.base, extra: form.value.extra,
-    groups: [], localGroups, localRulesets: form.value.localRulesets.filter((r: any) => Boolean(r.slug)), rules, extraRulesets: form.value.extraRulesets,
+    groups: [], localGroups, rules,
   };
 }
 
@@ -424,51 +417,7 @@ async function requestClose(): Promise<void> {
 
       <div class="divider" />
 
-      <!-- 本配置专用规则集 -->
-      <section>
-        <details class="extra-block">
-          <summary>本配置专用规则集</summary>
-          <div v-for="(rs, ri) in form.localRulesets" :key="ri" class="local-group">
-            <div class="row">
-              <strong>规则集 {{ ri + 1 }}</strong>
-              <button class="danger" title="删除该本配置规则集" @click="dropLocalRuleset(ri)">删除</button>
-            </div>
-            <div class="two">
-              <label>slug<input v-model="rs.slug" class="mono" placeholder="例如 private" /></label>
-              <label>名称<input v-model="rs.name" /></label>
-            </div>
-            <div v-for="(source, si) in rs.sources" :key="si" class="target-extra-row">
-              <label>地址<input v-model="source.url" class="mono" placeholder="https://…" /></label>
-              <label>目标<select v-model="source.target"><option>mihomo</option><option>loon</option></select></label>
-              <button class="mini-btn danger" title="删除该来源" @click="dropLocalSource(rs, si)"><TrashIcon /></button>
-            </div>
-            <div class="actions"><button title="新增来源" @click="addLocalSource(rs)">＋ 来源</button></div>
-          </div>
-          <div class="actions"><button title="新增本配置规则集" @click="addLocalRuleset">＋ 本配置规则集</button></div>
-        </details>
-      </section>
-
-      <div class="divider" />
-
-      <!-- 额外规则集：只生成 provider 声明，不绑规则 -->
-      <section>
-        <details class="extra-block">
-          <summary>额外规则集（只声明，不绑定规则）</summary>
-          <p class="note">用于 base 中 DNS fake-ip-filter 等直接引用的 rule-set；只在输出中生成 provider 声明。</p>
-          <div v-for="(slug, ei) in form.extraRulesets" :key="ei" class="source-row">
-            <select v-model="form.extraRulesets[ei]" title="选择额外规则集">
-              <option value="">选择规则集</option>
-              <option v-for="option in rulesetOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
-            <button class="mini-btn danger" title="删除该额外规则集" @click="dropExtraRuleset(ei)"><TrashIcon /></button>
-          </div>
-          <div class="actions"><button title="新增额外规则集" @click="addExtraRuleset">＋ 额外规则集</button></div>
-        </details>
-      </section>
-
-      <div class="divider" />
-
-      <!-- 第四部分：标准规则库 -->
+      <!-- 标准规则库 -->
       <section>
         <h3>标准规则库</h3>
         <div class="rule-cards">

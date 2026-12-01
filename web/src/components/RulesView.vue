@@ -39,7 +39,6 @@ const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
 const rulesetOptions = computed(() => {
   const slugs = [
     ...(props.meta.rulesets ?? []).map((r: any) => r.slug),
-    ...(props.meta.profiles ?? []).flatMap((p: any) => (p.localRulesets ?? []).map((r: any) => r.slug)),
   ];
   const unique = [...new Set(slugs)] as string[];
   return withStaleOption(
