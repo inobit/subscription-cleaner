@@ -248,9 +248,13 @@ async function remove(): Promise<void> {
         <label>port<input v-model.number="form.port" type="number" /></label>
       </div>
       <div class="inline-actions">
-        <button title="测试 server:port 的连通性与耗时" @click="testLatency">测速</button>
-        <span v-if="latency" class="note mono">{{ latency }}</span>
+        <button
+          title="从 Worker 直连该节点的 server:port，测的是「Worker → 节点」的连通性与握手耗时，不经过代理隧道，不代表真实代理速度"
+          @click="testLatency"
+        >连通性测速</button>
+        <span v-if="latency" class="note mono" title="Worker 到节点的握手耗时">{{ latency }}</span>
       </div>
+      <p class="note">该测试由 Worker 直连节点端口，只反映连通性与握手延迟，不等于代理转发速度。</p>
       <div class="two" v-if="form.type === 'vless'">
         <label>uuid<input v-model="form.uuid" class="mono" /></label>
         <label>flow<input v-model="form.flow" /></label>
