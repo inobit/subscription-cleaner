@@ -27,13 +27,6 @@ const previewLoading = ref(false);
 const previewYaml = ref('');
 const previewMeta = ref('');
 
-/** 逐个测速 */
-const targets = ref<Array<{ index: number; name: string; type: string; server: string; port: number }>>([]);
-const speeds = ref<string[]>([]);
-const log = ref<string[]>([]);
-const progress = ref({ done: 0, total: 0, current: '' });
-const testing = ref(false);
-
 watch(() => props.open, (open) => {
   if (!open) return;
   isNew.value = !props.source;
@@ -41,18 +34,9 @@ watch(() => props.open, (open) => {
   snapshot.value = JSON.stringify(form.value);
   previewYaml.value = '';
   previewMeta.value = '';
-  log.value = [];
-  speeds.value = [];
-  progress.value = { done: 0, total: 0, current: '' };
-  targets.value = [];
 }, { immediate: true });
 
 const dirty = computed(() => JSON.stringify(form.value) !== snapshot.value);
-
-function isUdpType(type: unknown): boolean {
-  const value = String(type).toLowerCase();
-  return value === 'hysteria2' || value === 'hy2';
-}
 
 async function save(): Promise<void> {
   const body = {
@@ -95,7 +79,6 @@ async function fetchPreview(tag: string): Promise<void> {
   previewMeta.value = res.ok === false
     ? `拉取失败：${res.error ?? res.status}`
     : `${res.status} · ${res.ms} ms · ${res.bytes} 字节 · ${res.detected} · ${res.nodeCount} 个节点`;
-  targets.value = res.targets ?? [];
 }
 
 async function runPreview(): Promise<void> {
@@ -110,51 +93,6 @@ async function runPreview(): Promise<void> {
     previewMeta.value = `拉取失败：${e instanceof Error ? e.message : String(e)}`;
   } finally {
     previewLoading.value = false;
-  }
-}
-
-async function runTest(): Promise<void> {
-  if (isNew.value) { toast.warn('先保存节点源再测速'); return; }
-  if (testing.value) return;
-  testing.value = true;
-  log.value = [];
-  speeds.value = [];
-  progress.value = { done: 0, total: 0, current: '' };
-  try {
-    await fetchPreview(form.value.tag);
-    if (!targets.value.length) { toast.warn('该节点源没有解析出节点'); return; }
-    const list = targets.value;
-    speeds.value = new Array(list.length).fill('-');
-    progress.value = { done: 0, total: list.length, current: list[0].name };
-    let cursor = 0;
-    let done = 0;
-    const worker = async (): Promise<void> => {
-      for (;;) {
-        const index = cursor++;
-        const target = list[index];
-        if (!target) return;
-        progress.value = { done, total: list.length, current: target.name };
-        if (isUdpType(target.type)) {
-          speeds.value[index] = '-';
-          log.value.push(`${target.name}：-`);
-        } else {
-          try {
-            const res = await post<any>('/latency', { server: target.server, port: target.port });
-            speeds.value[index] = res.ok ? `${res.ms}ms` : '不通';
-          } catch {
-            speeds.value[index] = '不通';
-          }
-          log.value.push(`${target.name}：${speeds.value[index]}`);
-        }
-        done += 1;
-        progress.value = { done, total: list.length, current: target.name };
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
-  } finally {
-    testing.value = false;
   }
 }
 
@@ -185,9 +123,6 @@ async function syncNow(): Promise<void> {
       <button v-if="!isNew" class="with-icon" :disabled="busy" title="立即拉取并解析该节点源" @click="syncNow">
         <span v-if="busy" class="spinner" aria-hidden="true" />同步
       </button>
-      <button v-if="!isNew" class="with-icon" :disabled="testing" title="逐个测试该源里的节点连通性" @click="runTest">
-        <span v-if="testing" class="spinner" aria-hidden="true" />测速
-      </button>
     </template>
 
     <label>tag<input v-model="form.tag" :disabled="!isNew" placeholder="例如 机场A" /></label>
@@ -203,18 +138,6 @@ async function syncNow(): Promise<void> {
 
     <p class="note">内容自动识别：Clash YAML / 逐行分享链接 / base64(分享链接)，无需指定协议。</p>
 
-    <div v-if="progress.total" class="preview-block">
-      <div class="inline-actions">
-        <span class="note mono">
-          进度 {{ progress.done }}/{{ progress.total }}
-          <template v-if="testing"> · 正在测 {{ progress.current }}</template>
-        </span>
-        <span v-if="!testing && speeds.length" class="lat lat-ok mono">通 {{ speeds.filter((s) => s !== '不通' && s !== '-').length }}/{{ speeds.length }}</span>
-      </div>
-      <ul class="speed-log">
-        <li v-for="(line, i) in log" :key="i" class="note mono">{{ line }}</li>
-      </ul>
-    </div>
   </EntityDrawer>
 
   <SheetDialog :open="previewOpen" :title="`${form.tag} 的节点`" @close="previewOpen = false">
