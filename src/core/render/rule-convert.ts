@@ -1,0 +1,142 @@
+import * as yaml from 'js-yaml';
+import type { RuleBehavior } from '../meta/types.ts';
+
+export type SourceFormat = 'clash-yaml' | 'text' | 'loon-list';
+export type TargetExt = 'yaml' | 'list';
+
+export interface RuleEntry {
+  type: string;
+  value: string;
+  params: string[];
+}
+
+export interface ParseResult {
+  entries: RuleEntry[];
+  dropped: number;
+}
+
+const TYPED_LINE = /^([A-Z][A-Z0-9-]*),(.*)$/;
+const BARE_DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+const IPV4_CIDR = /^\d{1,3}(?:\.\d{1,3}){3}\/\d{1,2}$/;
+const IPV6_CIDR = /^[0-9a-f:]+\/\d{1,3}$/i;
+
+/** behavior 允许的条目类型（规格 §2 / §6） */
+const BEHAVIOR_TYPES: Record<RuleBehavior, string[]> = {
+  domain: ['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD'],
+  ipcidr: ['IP-CIDR', 'IP-CIDR6', 'IP-ASN'],
+  classical: ['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'USER-AGENT', 'PROCESS-NAME', 'URL-REGEX'],
+};
+
+/** 目标端无法发射的类型（规格 §5）：.yaml 走 mihomo classical，.list 走 Loon */
+const NOT_EMITTABLE: Record<TargetExt, string[]> = {
+  yaml: ['URL-REGEX'],
+  list: ['PROCESS-NAME'],
+};
+
+const KEEP_PARAMS = new Set(['no-resolve']);
+
+function rawLines(text: string, format: SourceFormat): string[] {
+  // *.txt 也可能就是 payload 形态（Loyalsoldier），按内容兜底
+  if (format === 'clash-yaml' || /^payload\s*:/m.test(text)) {
+    const parsed = yaml.load(text);
+    const payload = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray((parsed as any).payload)
+        ? (parsed as any).payload
+        : null;
+    if (payload) return (payload as unknown[]).map((item) => String(item).trim());
+  }
+  return text.split(/\r?\n/).map((line) => line.trim());
+}
+
+function splitTyped(line: string): { type: string; value: string; params: string[] } | null {
+  const match = TYPED_LINE.exec(line);
+  if (!match) return null;
+  const parts = match[2].split(',').map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  return { type: match[1], value: parts[0], params: parts.slice(1) };
+}
+
+function cidrType(value: string): 'IP-CIDR' | 'IP-CIDR6' | null {
+  if (IPV4_CIDR.test(value)) return 'IP-CIDR';
+  if (IPV6_CIDR.test(value) && value.includes(':')) return 'IP-CIDR6';
+  return null;
+}
+
+/** 解析：按 (源格式, behavior) 分派，产出统一条目；越界行丢弃并计数 */
+export function parseRules(text: string, format: SourceFormat, behavior: RuleBehavior): ParseResult {
+  const allowed = new Set(BEHAVIOR_TYPES[behavior]);
+  const entries: RuleEntry[] = [];
+  let dropped = 0;
+
+  for (const line of rawLines(text, format)) {
+    if (!line || line.startsWith('#') || line.startsWith(';') || line.startsWith('//')) continue;
+
+    const typed = splitTyped(line);
+    if (typed) {
+      if (!allowed.has(typed.type)) { dropped++; continue; }
+      entries.push({ type: typed.type, value: typed.value, params: typed.params.filter((p) => KEEP_PARAMS.has(p)) });
+      continue;
+    }
+
+    const value = line.startsWith('+.') ? line.slice(2) : line;
+    if (!value) { dropped++; continue; }
+
+    if (behavior === 'ipcidr') {
+      const type = cidrType(value);
+      if (!type) { dropped++; continue; }
+      entries.push({ type, value, params: [] });
+      continue;
+    }
+
+    // domain / classical 的裸域名都归一为后缀匹配
+    if (BARE_DOMAIN.test(value)) {
+      entries.push({ type: 'DOMAIN-SUFFIX', value, params: [] });
+      continue;
+    }
+    if (behavior === 'classical') {
+      const type = cidrType(value);
+      if (type) {
+        entries.push({ type, value, params: [] });
+        continue;
+      }
+    }
+    dropped++;
+  }
+
+  return { entries, dropped };
+}
+
+export interface EmitResult {
+  body: string;
+  kept: number;
+  dropped: number;
+}
+
+/** 发射：按 (目标格式, behavior) 分派；目标端不支持的类型丢弃并计数 */
+export function emitRules(entries: RuleEntry[], ext: TargetExt, behavior: RuleBehavior): EmitResult {
+  const banned = new Set(NOT_EMITTABLE[ext]);
+  const kept: RuleEntry[] = [];
+  let dropped = 0;
+  for (const entry of entries) {
+    // domain behavior 的 yaml payload 只能表达后缀匹配：精确/关键词会被降格，直接丢弃并计数
+    if (ext === 'yaml' && behavior === 'domain' && entry.type !== 'DOMAIN-SUFFIX') { dropped++; continue; }
+    if (banned.has(entry.type)) { dropped++; continue; }
+    kept.push(entry);
+  }
+
+  const lines = kept.map((entry) => {
+    if (ext === 'yaml') {
+      // domain behavior 的 provider 用上游通用的 +. 形态
+      if (behavior === 'domain') return `+.${entry.value}`;
+      if (behavior === 'ipcidr') return entry.value;
+    }
+    const params = entry.params.length ? `,${entry.params.join(',')}` : '';
+    return `${entry.type},${entry.value}${params}`;
+  });
+
+  const body = ext === 'yaml'
+    ? yaml.dump({ payload: lines }, { lineWidth: -1, noRefs: true })
+    : lines.join('\n') + '\n';
+  return { body, kept: kept.length, dropped };
+}
