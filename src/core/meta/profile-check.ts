@@ -2,6 +2,7 @@ import type { Meta, ProfileMeta, RuleEntry } from './types.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from './targets.ts';
+import { loonTagConflicts } from './rule-tags.ts';
 
 export interface ValidationIssue {
   fieldPath: string;
@@ -60,6 +61,11 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   const finals = visible.filter(({ entry }) => 'final' in entry);
   if (finals.length !== 1) add('兜底规则必须恰好一条', 'rules[].final');
   else if (finals[finals.length - 1].i !== visible[visible.length - 1].i) add('兜底规则必须固定在末尾', 'rules[].final');
+
+  // Loon: [Remote Rule] 的 tag 必须唯一（同一规则集的 no-resolve 变体是 `<slug>-nr`）
+  for (const conflict of loonTagConflicts(meta, profile)) {
+    add(conflict.reason, 'rules[].ruleset', conflict.rows[conflict.rows.length - 1]);
+  }
 
   visible.forEach(({ entry, i }) => {
     if ('type' in entry && !canUseType(entry.type, target, false)) {

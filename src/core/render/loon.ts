@@ -215,7 +215,8 @@ export function renderLoon(options: RenderOptions): LoonOutput {
     report.problems.push('缺少 FINAL 兜底规则（固定末尾，不可拖动）');
   }
   generated.set('Rule', rules);
-  generated.set('Remote Rule', remoteRules);
+  // 同一规则集变体 + 同一策略只保留一条，避免重复下载相同内容
+  generated.set('Remote Rule', [...new Set(remoteRules)]);
 
   const lines: string[] = [];
   const emitted = new Set<string>();

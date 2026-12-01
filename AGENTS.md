@@ -31,6 +31,7 @@ npx wrangler tail subscription-cleaner   # 实时日志
 - `ProfileMeta` 描述配置自身：`rules`、`groups`、`localGroups`、`base`、`extra`；规则集统一在全局库维护
 - 规则是主体：配置的规则决定自动拉入哪些规则集与策略组，节点永远全量内嵌
 - 标准规则的 `noResolve` 是自身默认值：引用进配置时作为规则行初值，之后两边各管各的
+- Loon 的 `[Remote Rule]` tag 取 `slug`，no-resolve 变体取 `slug-nr`；同一 tag 出现多次视为冲突，保存时就拦截
 - 编辑保存只做轻校验，完整校验在预览与导出（`/mihomo`、`/loon`）时执行，失败用 last-good 兜底
 
 ## 认证
