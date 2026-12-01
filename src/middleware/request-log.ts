@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { createChildLogger } from '../utils/logger.ts';
+import { createChildLogger } from '../utils/logger-worker.ts';
 
 const logger = createChildLogger('http');
 
