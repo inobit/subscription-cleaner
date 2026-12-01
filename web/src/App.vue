@@ -16,11 +16,8 @@ import ConfirmDialog from './components/ConfirmDialog.vue';
 import PreviewModal from './components/PreviewModal.vue';
 import LogoutIcon from './components/LogoutIcon.vue';
 import CopyButton from './components/CopyButton.vue';
-
-const icons: Record<string, string> = {
-  overview: '▦', groups: '◈', rulesets: '▤', rules: '≡',
-  profiles: '▣', proxies: '⬡', settings: '⚙',
-};
+import SunIcon from './components/SunIcon.vue';
+import MoonIcon from './components/MoonIcon.vue';
 
 const tabs = [
   { key: 'overview', label: '首页' },
@@ -159,18 +156,20 @@ function showPreview(payload: { text: string; title: string; filename: string })
   <div v-else class="shell">
     <aside class="sidebar">
       <div class="brand">配置管理</div>
-      <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">
-        <span>{{ icons[t.key] }}</span>{{ t.label }}
-      </button>
+      <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
       <div class="spacer" />
       <button :title="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'" @click="theme = theme === 'dark' ? 'light' : 'dark'">
-        {{ theme === 'dark' ? '☀ 浅色' : '☾ 深色' }}
+        <component :is="theme === 'dark' ? SunIcon : MoonIcon" />{{ theme === 'dark' ? '浅色' : '深色' }}
       </button>
       <button title="退出登录" @click="logout"><LogoutIcon /> 退出</button>
     </aside>
 
     <header class="appbar">
-      <button class="icon nav-toggle" title="打开导航菜单" @click="navOpen = true">☰</button>
+      <button class="nav-toggle" title="打开导航菜单" @click="navOpen = true">
+        <svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
       <h1>{{ currentLabel }}</h1>
     </header>
 
@@ -178,11 +177,11 @@ function showPreview(payload: { text: string; title: string; filename: string })
       <div class="nav-mask" @click="navOpen = false" />
       <aside>
         <h2>全部页面</h2>
-        <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">
-          <span>{{ icons[t.key] }}</span>{{ t.label }}
-        </button>
+        <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
         <div class="spacer" />
-        <button @click="theme = theme === 'dark' ? 'light' : 'dark'">{{ theme === 'dark' ? '☀ 浅色主题' : '☾ 深色主题' }}</button>
+        <button @click="theme = theme === 'dark' ? 'light' : 'dark'">
+          <component :is="theme === 'dark' ? SunIcon : MoonIcon" />{{ theme === 'dark' ? '浅色主题' : '深色主题' }}
+        </button>
         <button title="退出登录" @click="logout"><LogoutIcon /> 退出</button>
       </aside>
     </nav>
@@ -233,7 +232,7 @@ function showPreview(payload: { text: string; title: string; filename: string })
 
     <nav class="bottom-nav">
       <button v-for="key in primaryTabs" :key="key" :class="{ active: tab === key }" :title="tabs.find((t) => t.key === key)?.label" @click="go(key)">
-        <span class="ico">{{ icons[key] }}</span><span class="label">{{ tabs.find((t) => t.key === key)?.label }}</span>
+        <span class="label">{{ tabs.find((t) => t.key === key)?.label }}</span>
       </button>
     </nav>
   </div>

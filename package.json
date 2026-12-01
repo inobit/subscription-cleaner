@@ -1,7 +1,7 @@
 {
   "name": "subscription-cleaner",
   "version": "2.2.0",
-  "description": "mihomo / Loon 配置生成服务",
+  "description": "mihomo / Loon 配置管理与订阅生成服务",
   "keywords": [
     "clash",
     "proxy",

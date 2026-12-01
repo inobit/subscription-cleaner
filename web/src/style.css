@@ -365,7 +365,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 }
 
 @media (max-width: 899px) {
-  .appbar .nav-toggle { display: inline-grid; }
+  .appbar .nav-toggle { display: inline-grid; place-items: center; background: transparent; border-color: transparent; }
   /* 下载链接：前缀最多占 42%，剩余空间留给 token 编辑 */
   .link-token .prefix { flex: 1 1 auto; }
   .link-row { gap: 6px; }
@@ -379,8 +379,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   }
   .bottom-nav button { flex: 1; background: transparent; border-color: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; }
   .bottom-nav button.active { background: var(--active-bg); }
-  .bottom-nav .ico { font-size: 19px; line-height: 1; }
-  .bottom-nav .label { font-size: 10px; }
+    .bottom-nav .label { font-size: 10px; }
   .drawer { width: 100vw; border-left: 0; }
 }
 
