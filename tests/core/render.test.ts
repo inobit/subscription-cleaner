@@ -237,3 +237,48 @@ describe('规则 URL token 形态', () => {
     expect(ruleUrl('https://x.test', 'openai', 'list', 'a b')).toBe('https://x.test/rules/openai.list?token=a%20b');
   });
 });
+
+const noResolveMeta: Meta = {
+  rules: [
+    { slug: 'ip-list', name: 'IPList', type: 'ruleset', value: 'openai', defaultPolicy: 'PROXY' },
+  ],
+  groups: [{ name: 'PROXY', type: 'select', members: [{ builtin: 'DIRECT' }] }],
+  rulesets: [
+    { slug: 'openai', name: 'OpenAI', behavior: 'ipcidr', sources: [{ url: 'https://example.com/ip.txt', format: 'text' }] },
+  ],
+  profiles: [],
+};
+
+describe('no-resolve 开关', () => {
+  it('mihomo：RULE-SET 行与 IP 本地规则都追加，DOMAIN 不追加', () => {
+    const profile = {
+      name: 'nr', target: 'mihomo' as const, base: 'port: 7890\n',
+      groups: [], rules: [
+        { ruleset: 'openai', policy: 'PROXY', noResolve: true } as const,
+        { type: 'ip-cidr', value: '1.2.3.0/24', policy: 'PROXY', noResolve: true } as const,
+        { type: 'domain-suffix', value: 'a.com', policy: 'PROXY', noResolve: true } as const,
+        { final: 'PROXY' } as const,
+      ],
+    };
+    const { text } = renderMihomo({ nodes: [], meta: noResolveMeta, profile, rulesBaseUrl: 'https://x.test' });
+    expect(text).toContain('RULE-SET,openai,PROXY,no-resolve');
+    expect(text).toContain('IP-CIDR,1.2.3.0/24,PROXY,no-resolve');
+    expect(text).toContain('DOMAIN-SUFFIX,a.com,PROXY');
+    expect(text).not.toContain('DOMAIN-SUFFIX,a.com,PROXY,no-resolve');
+  });
+
+  it('loon：本地 IP 规则追加，规则集用 nr=1 变体链接', () => {
+    const profile = {
+      name: 'nr', target: 'loon' as const, base: '[General]\nipv6-vif = off\n',
+      groups: [], rules: [
+        { ruleset: 'openai', policy: 'PROXY', noResolve: true } as const,
+        { type: 'ip-cidr', value: '1.2.3.0/24', policy: 'PROXY', noResolve: true } as const,
+        { final: 'PROXY' } as const,
+      ],
+    };
+    const { text } = renderLoon({ nodes: [], meta: noResolveMeta, profile, rulesBaseUrl: 'https://x.test' });
+    expect(text).toContain('IP-CIDR,1.2.3.0/24,PROXY,no-resolve');
+    expect(text).toContain('/rules/openai.list?nr=1');
+    expect(text).toContain('policy = PROXY, tag = openai');
+  });
+});

@@ -5,11 +5,11 @@ import type { WorkerEnv } from '../config-worker.ts';
 import type { Meta, RuleSetMeta } from '../core/meta/types.ts';
 import { detectFormat, rankedSources } from '../core/meta/rule-sources.ts';
 import { labelFromUrl } from '../core/meta/format.ts';
-import { emitRules, parseRules, type SourceFormat, type TargetExt } from '../core/render/rule-convert.ts';
+import { applyNoResolve, emitRules, parseRules, type SourceFormat, type TargetExt } from '../core/render/rule-convert.ts';
 
 const TTL_MS = 86400 * 1000;
 /** 转换语义变更时递增，避免旧语义的缓存继续供货 */
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const HISTORY_LIMIT = 10;
 
 export type SupplyMode = 'passthrough' | 'convert' | 'extract';
@@ -39,7 +39,8 @@ export interface ProvEntry {
   history: ProvHistoryItem[];
 }
 
-const provKey = (slug: string, ext: string): string => `prov:${slug}:${ext}`;
+const provKey = (slug: string, ext: string, variant?: string): string =>
+  variant ? `prov:${slug}:${ext}:${variant}` : `prov:${slug}:${ext}`;
 
 /** 源指纹：源地址/目标/behavior 变了就换缓存，避免继续发旧源内容 */
 export function sourceFingerprint(ruleset: RuleSetMeta): string {
@@ -58,15 +59,16 @@ async function writeProv(
   slug: string,
   ext: string,
   last: ProvLast,
+  variant?: string,
 ): Promise<void> {
-  const previous = await kv.get<ProvEntry>(provKey(slug, ext), 'json');
+  const previous = await kv.get<ProvEntry>(provKey(slug, ext, variant), 'json');
   const history: ProvHistoryItem[] = previous?.last
     ? [
       { at: previous.last.at, kept: previous.last.kept, dropped: previous.last.dropped, outcome: previous.last.outcome },
       ...(previous.history ?? []),
     ].slice(0, HISTORY_LIMIT)
     : (previous?.history ?? []).slice(0, HISTORY_LIMIT);
-  await kv.put(provKey(slug, ext), JSON.stringify({ last, history } satisfies ProvEntry));
+  await kv.put(provKey(slug, ext, variant), JSON.stringify({ last, history } satisfies ProvEntry));
 }
 
 interface CacheEntry {
@@ -93,10 +95,12 @@ export function createRulesRouter(): Hono {
     const result: Record<string, Record<string, ProvEntry>> = {};
     for (const ruleset of rulesets) {
       for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
-        const entry = await env.SUBSCRIPTION_KV.get<ProvEntry>(provKey(ruleset.slug, ext), 'json');
-        if (!entry) continue;
-        result[ruleset.slug] = result[ruleset.slug] ?? {};
-        result[ruleset.slug][ext] = entry;
+        for (const variant of [undefined, 'nr']) {
+          const entry = await env.SUBSCRIPTION_KV.get<ProvEntry>(provKey(ruleset.slug, ext, variant), 'json');
+          if (!entry) continue;
+          result[ruleset.slug] = result[ruleset.slug] ?? {};
+          result[ruleset.slug][variant ? `${ext}:nr` : ext] = entry;
+        }
       }
     }
     return c.json({ provenance: result });
@@ -109,6 +113,9 @@ export function createRulesRouter(): Hono {
     if (!match) return c.json({ error: '扩展名必须是 yaml / list / mrs / lsr' }, 400);
     const slug = decodeURIComponent(match[1]);
     const ext = match[2] as 'yaml' | 'list' | 'mrs' | 'lsr';
+    // Loon 的 no-resolve 只能体现在下发内容里，用查询参数区分变体
+    const noResolve = c.req.query('nr') === '1';
+    const variant = noResolve ? 'nr' : undefined;
 
     const store = new D1ConfigStore(env.CONFIG_DB);
     const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
@@ -117,7 +124,7 @@ export function createRulesRouter(): Hono {
     if (!ruleset) return c.json({ error: `规则集不存在: ${slug}` }, 404);
 
     const fingerprint = sourceFingerprint(ruleset);
-    const cacheKey = `rules:${CACHE_VERSION}:${slug}:${ext}:${fingerprint}`;
+    const cacheKey = `rules:${CACHE_VERSION}:${slug}:${ext}:${fingerprint}${noResolve ? ':nr' : ''}`;
     const lastGoodKey = `rules:lastgood:${slug}:${ext}`;
     const cached = await env.SUBSCRIPTION_KV.get<CacheEntry>(cacheKey, 'json');
     const candidates = rankedSources(ruleset.sources, ext);
@@ -125,13 +132,13 @@ export function createRulesRouter(): Hono {
       await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
         at: Date.now(), sourceUrl: null, sourceFormat: null, mode: 'passthrough',
         kept: 0, dropped: 0, outcome: 'error', error: `没有可供给 .${ext} 的源`,
-      });
+      }, variant);
       return c.json({ error: `${slug} 没有可供给 .${ext} 的源` }, 422);
     }
 
     // 缓存命中：直接供货，不写取源记录
     if (cached && Date.now() - cached.fetchedAt < TTL_MS) {
-      return respond(c, ext, cached);
+      return respond(c, ext, cached, noResolve);
     }
 
     let entry: CacheEntry | undefined;
@@ -152,7 +159,7 @@ export function createRulesRouter(): Hono {
           await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
             at: Date.now(), sourceUrl: source.url, sourceFormat: 'mrs', mode: 'passthrough',
             kept: 1, dropped: 0, outcome: 'ok',
-          });
+          }, variant);
           break;
         }
 
@@ -165,7 +172,7 @@ export function createRulesRouter(): Hono {
           await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
             at: Date.now(), sourceUrl: source.url, sourceFormat: 'lsr', mode: 'passthrough',
             kept, dropped: 0, outcome: 'ok',
-          });
+          }, variant);
           break;
         }
 
@@ -203,7 +210,7 @@ export function createRulesRouter(): Hono {
         await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
           at: Date.now(), sourceUrl: source.url, sourceFormat: labelFromUrl(source.url), mode,
           kept: emitted.kept, dropped: droppedTotal, outcome: 'ok',
-        });
+        }, variant);
         break;
       } catch (error) {
         lastError = error;
@@ -227,7 +234,7 @@ export function createRulesRouter(): Hono {
         await writeProv(env.SUBSCRIPTION_KV, slug, ext, failure ?? {
           at: Date.now(), sourceUrl: null, sourceFormat: null, mode: 'passthrough',
           kept: 0, dropped: 0, outcome: 'error', error: detail,
-        });
+        }, variant);
         return c.json({ error: `回源失败且无缓存: ${detail}` }, 502);
       }
       const staleEntry = cached ?? usableStale!;
@@ -235,28 +242,28 @@ export function createRulesRouter(): Hono {
       await writeProv(env.SUBSCRIPTION_KV, slug, ext, failure ?? {
         at: Date.now(), sourceUrl: staleEntry.sourceUrl, sourceFormat: labelFromUrl(staleEntry.sourceUrl),
         mode: 'passthrough', kept: 0, dropped: 0, outcome: 'stale', error: detail,
-      });
+      }, variant);
       if (!failure) {
-        const stored = await env.SUBSCRIPTION_KV.get<ProvEntry>(provKey(slug, ext), 'json');
+        const stored = await env.SUBSCRIPTION_KV.get<ProvEntry>(provKey(slug, ext, variant), 'json');
         if (stored?.last) {
-          await env.SUBSCRIPTION_KV.put(provKey(slug, ext), JSON.stringify({
+          await env.SUBSCRIPTION_KV.put(provKey(slug, ext, variant), JSON.stringify({
             last: { ...stored.last, outcome: 'stale', error: detail },
             history: stored.history,
           } satisfies ProvEntry));
         }
       }
-      return respond(c, ext, staleEntry);
+      return respond(c, ext, staleEntry, noResolve);
     }
 
     await env.SUBSCRIPTION_KV.put(cacheKey, JSON.stringify(entry));
     await env.SUBSCRIPTION_KV.put(lastGoodKey, JSON.stringify({ ...entry, fingerprint }));
-    return respond(c, ext, entry);
+    return respond(c, ext, entry, noResolve);
   });
 
   return router;
 }
 
-function respond(c: any, ext: string, entry: CacheEntry): Response {
+function respond(c: any, ext: string, entry: CacheEntry, noResolve = false): Response {
   c.header('X-Rule-Source', entry.sourceUrl);
   c.header('X-Rule-Via', entry.via);
   if (entry.binary) {
@@ -266,5 +273,7 @@ function respond(c: any, ext: string, entry: CacheEntry): Response {
     return c.body(bytes.buffer as ArrayBuffer);
   }
   c.header('Content-Type', ext === 'yaml' ? 'text/yaml; charset=utf-8' : 'text/plain; charset=utf-8');
-  return c.body(entry.body);
+  // no-resolve 变体只改 Loon 的 .list 内容
+  const body = noResolve && ext === 'list' ? applyNoResolve(entry.body) : entry.body;
+  return c.body(body);
 }

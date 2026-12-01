@@ -206,7 +206,7 @@ export function renderLoon(options: RenderOptions): LoonOutput {
   }
   for (const entry of profile.rules) {
     if (entry.only && !entry.only.includes('loon')) continue;
-    const resolved = resolveRule(entry, metaForRules, 'loon', (slug) => ruleUrl(rulesBaseUrl, slug, 'list', token));
+    const resolved = resolveRule(entry, metaForRules, 'loon', (slug, options) => ruleUrl(rulesBaseUrl, slug, 'list', token, options));
     if (resolved.problem) report.problems.push(resolved.problem);
     if (resolved.line) rules.push(resolved.line);
     if (resolved.remote) remoteRules.push(resolved.remote);

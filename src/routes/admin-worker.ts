@@ -198,10 +198,13 @@ export function createAdminRouter(): Hono {
     const provenance: Record<string, Record<string, unknown>> = {};
     for (const ruleset of allRulesets) {
       for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
-        const entry = await env.SUBSCRIPTION_KV.get<unknown>(`prov:${ruleset.slug}:${ext}`, 'json');
-        if (!entry) continue;
-        provenance[ruleset.slug] = provenance[ruleset.slug] ?? {};
-        provenance[ruleset.slug][ext] = entry;
+        for (const variant of [undefined, 'nr']) {
+          const key = variant ? `prov:${ruleset.slug}:${ext}:${variant}` : `prov:${ruleset.slug}:${ext}`;
+          const entry = await env.SUBSCRIPTION_KV.get<unknown>(key, 'json');
+          if (!entry) continue;
+          provenance[ruleset.slug] = provenance[ruleset.slug] ?? {};
+          provenance[ruleset.slug][variant ? `${ext}:nr` : ext] = entry;
+        }
       }
     }
     return c.json({ provenance });

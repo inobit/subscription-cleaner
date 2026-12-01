@@ -107,6 +107,23 @@ export function parseRules(text: string, format: SourceFormat, behavior: RuleBeh
   return { entries, dropped };
 }
 
+/** Loon 下发内容：给 IP 类行尾幂等追加 no-resolve */
+const NO_RESOLVE_TYPES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'GEOIP']);
+
+export function applyNoResolve(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) return line;
+      const type = trimmed.split(',')[0]?.trim().toUpperCase() ?? '';
+      if (!NO_RESOLVE_TYPES.has(type)) return line;
+      if (/(^|,)\s*no-resolve\s*(,|$)/i.test(trimmed)) return line;
+      return `${line.trimEnd()},no-resolve`;
+    })
+    .join('\n');
+}
+
 export interface EmitResult {
   body: string;
   kept: number;

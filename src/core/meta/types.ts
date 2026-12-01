@@ -56,9 +56,9 @@ export interface StandardRule {
 }
 
 export type RuleEntry =
-  | { ruleset: string; policy: string; only?: Target[] }
-  | { rule: string; policy?: string; only?: Target[] }
-  | { type: string; value: string; policy?: string; params?: string[]; only?: Target[] }
+  | { ruleset: string; policy: string; noResolve?: boolean; only?: Target[] }
+  | { rule: string; policy?: string; noResolve?: boolean; only?: Target[] }
+  | { type: string; value: string; policy?: string; params?: string[]; noResolve?: boolean; only?: Target[] }
   | { inline: string; only?: Target[] }
   | { final: string; only?: Target[] };
 

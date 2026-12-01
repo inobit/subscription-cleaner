@@ -7,7 +7,7 @@ import LinkTokenInput from './LinkTokenInput.vue';
 import { currentLinkToken, linkToken } from '../token-store';
 import TargetExtraEditor from './TargetExtraEditor.vue';
 import { ApiError, api, post } from '../api';
-import { inlineToRule, ruleTypeLabel, ruleTypesForTarget } from '../rule-types';
+import { inlineToRule, ruleTypeLabel, ruleTypeName, ruleTypesForTarget } from '../rule-types';
 import { builtinOptions, policyOptions, withCurrent } from '../policies';
 import { withStaleOption, type SelectOption } from '../reference-options';
 import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from '../targets';
@@ -29,14 +29,15 @@ const emit = defineEmits<{
   (e: 'preview', payload: { text: string; title: string; filename: string }): void;
 }>();
 
-const typeOptions = computed(() => ruleTypesForTarget(form.value.target));
-const builtinChoices = computed(() => builtinOptions(form.value.target));
+const currentTarget = computed<RuleTarget>(() => form.value.target as RuleTarget);
+const typeOptions = computed(() => ruleTypesForTarget(currentTarget.value));
+const builtinChoices = computed(() => builtinOptions(currentTarget.value));
 
 const LOON_DEFAULT_EXTRA = {
   udp: true, 'block-quic': true, 'fast-open': false, 'skip-cert-verify': 'default',
 } as Record<string, string | number | boolean>;
 const blank = () => ({
-  name: '', target: 'mihomo' as string, base: '',
+  name: '', target: 'mihomo' as RuleTarget, base: '',
   localGroups: [] as any[], localRulesets: [] as any[], rules: [] as any[], extraRulesets: [] as string[],
   extra: {} as Record<string, Record<string, string | number | boolean>>,
 });
@@ -49,19 +50,31 @@ const saveIssues = ref<Array<{ fieldPath: string; rowIndex?: number; reason: str
 
 function normalize(r: any): any {
   if ('final' in r || r.type === 'final') return { kind: 'final', final: r.final ?? r.value };
-  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '' };
-  if ('ruleset' in r) return { kind: 'ruleset', ruleset: r.ruleset, policy: r.policy ?? '' };
-  if ('type' in r) return { kind: 'direct', type: r.type, value: r.value, policy: r.policy ?? '' };
+  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
+  if ('ruleset' in r) return { kind: 'ruleset', ruleset: r.ruleset, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
+  if ('type' in r) return { kind: 'direct', type: r.type, value: r.value, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
   const direct = inlineToRule(r.inline ?? '');
   return { kind: 'direct', ...direct };
+}
+
+/** no-resolve 只对 IP 类规则和规则集绑定有意义，其它类型不显示开关 */
+const IP_TYPES = new Set(['ip-cidr', 'ip-cidr6', 'ip-asn', 'geoip']);
+function supportsNoResolve(r: any): boolean {
+  if (r.kind === 'ruleset') return true;
+  if (r.kind === 'direct') return IP_TYPES.has(r.type);
+  if (r.kind === 'standard') {
+    const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
+    return Boolean(rule && IP_TYPES.has(rule.type));
+  }
+  return false;
 }
 
 const dirty = computed(() => JSON.stringify(form.value) !== snapshot.value);
 const policyOpts = computed(() => {
   const groups = [...(props.meta.groups ?? []), ...form.value.localGroups]
-    .filter((g: any) => groupTargets(g).includes(form.value.target))
+    .filter((g: any) => groupTargets(g).includes(currentTarget.value))
     .map((g: any) => String(g.name));
-  return policyOptions(groups, nodeNames.value, true, form.value.target);
+  return policyOptions(groups, nodeNames.value, true, currentTarget.value);
 });
 const finalName = computed(() => (form.value.target === 'mihomo' ? 'MATCH' : 'FINAL'));
 const TOKEN_PLACEHOLDER = '<your api token>';
@@ -74,10 +87,10 @@ const impactStatus = computed(() => statusOf(props.impactMap, 'profile', props.p
 const finalIndex = computed(() => form.value.rules.findIndex((r: any) => r.kind === 'final'));
 watch(() => form.value.target, () => { void loadNodes(); });
 const availableStandardRules = computed(() => (props.meta.rules ?? []).filter((r: any) =>
-  standardRuleTargets(r, props.meta).includes(form.value.target)));
+  standardRuleTargets(r, props.meta).includes(currentTarget.value)));
 const rulesetOptions = computed<SelectOption[]>(() => [
   ...(props.meta.rulesets ?? []), ...form.value.localRulesets,
-].filter((r: any) => rulesetFeasible(r, form.value.target as RuleTarget)).map((r: any) => ({
+].filter((r: any) => rulesetFeasible(r, currentTarget.value)).map((r: any) => ({
   value: String(r.slug), label: String(r.name || r.slug),
 })));
 function rulesetChoices(current?: string): SelectOption[] {
@@ -129,7 +142,8 @@ function issue(fieldPath: string, rowIndex?: number): boolean {
 function badRuleField(field: 'ruleset' | 'rule' | 'policy', rowIndex?: number): boolean {
   return issue(`rules[].${field}`, rowIndex);
 }
-function badLocalGroup(gi: number, mi: number): boolean {
+function badLocalGroup(gi: number | string, mi: number | string): boolean {
+  gi = Number(gi); mi = Number(mi);
   return issue(`localGroups[${gi}].members[].group`, mi);
 }
 function badPolicy(policy?: string, rowIndex?: number): boolean {
@@ -159,7 +173,7 @@ function dropLocalRuleset(index: number): void { form.value.localRulesets.splice
 function addExtraRuleset(): void { form.value.extraRulesets.push(''); }
 function dropExtraRuleset(index: number): void { form.value.extraRulesets.splice(index, 1); }
 function addLocalSource(rs: any): void { rs.sources.push({ url: '', target: 'mihomo' }); }
-function dropLocalSource(rs: any, index: number): void { rs.sources.splice(index, 1); }
+function dropLocalSource(rs: any, index: number | string): void { rs.sources.splice(Number(index), 1); }
 function addMember(group: any, kind: string): void {
   const m: any = kind === 'node' ? { node: '' }
     : kind === 'group' ? { group: '' }
@@ -167,8 +181,9 @@ function addMember(group: any, kind: string): void {
         : { filter: { include: '', exclude: '' } };
   group.members.push(m);
 }
-function dropLocalMember(group: any, index: number): void { group.members.splice(index, 1); }
-function moveLocalMember(group: any, index: number): void {
+function dropLocalMember(group: any, index: number | string): void { group.members.splice(Number(index), 1); }
+function moveLocalMember(group: any, index: number | string): void {
+  index = Number(index);
   if (memberDragIndex.value === null || memberDragIndex.value === index) return;
   const [moved] = group.members.splice(memberDragIndex.value, 1);
   group.members.splice(index, 0, moved);
@@ -219,9 +234,10 @@ function build(): any {
   const rows = form.value.rules.filter((r: any) => r.kind !== 'final');
   const finals = form.value.rules.filter((r: any) => r.kind === 'final');
   const rules = [...rows, ...finals].map((r: any) => {
-    if (r.kind === 'ruleset') return { ruleset: r.ruleset, policy: r.policy };
-    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}) };
-    if (r.kind === 'direct') return { type: r.type, value: r.value, ...(r.policy ? { policy: r.policy } : {}) };
+    const nr = r.noResolve ? { noResolve: true } : {};
+    if (r.kind === 'ruleset') return { ruleset: r.ruleset, policy: r.policy, ...nr };
+    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}), ...nr };
+    if (r.kind === 'direct') return { type: r.type, value: r.value, ...(r.policy ? { policy: r.policy } : {}), ...nr };
     return { final: r.final };
   });
   const localGroups = form.value.localGroups
@@ -361,7 +377,7 @@ async function requestClose(): Promise<void> {
                 <span class="head-action" />
               </div>
               <div class="row-controls">
-                <span class="handle" title="拖动排序" draggable="true" @dragstart="memberDragIndex = mi" @dragend="memberDragIndex = null">⠿</span>
+                <span class="handle" title="拖动排序" draggable="true" @dragstart="memberDragIndex = Number(mi)" @dragend="memberDragIndex = null">⠿</span>
                 <div class="fields">
                   <template v-if="'node' in m">
                     <input v-model="m.node" class="wide" list="profile-node-options" placeholder="节点名" aria-label="节点名" title="节点名" />
@@ -464,16 +480,17 @@ async function requestClose(): Promise<void> {
         <h3>规则列表</h3>
         <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
         <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
-          <div class="edit-row" :class="{ dragging: dragIndex === i }" :style="{ '--cols': 3 }" @dragover.prevent @drop="dropRule(i)">
+          <div class="edit-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r) }" :style="{ '--cols': supportsNoResolve(r) ? 4 : 3 }" @dragover.prevent @drop="dropRule(i)">
             <div class="row-head">
               <span class="head-handle" />
               <span>类型</span>
               <span>{{ r.kind === 'standard' ? '名称' : '内容' }}</span>
               <span>策略</span>
+              <span v-if="supportsNoResolve(r)">no-resolve</span>
               <span class="head-action" />
             </div>
             <div class="row-controls">
-              <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = i" @dragend="dragIndex = null">⠿</span>
+              <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = Number(i)" @dragend="dragIndex = null">⠿</span>
               <div class="fields">
                 <select v-if="r.kind !== 'standard'" :value="r.kind === 'ruleset' ? 'ruleset' : r.type"
                         aria-label="类型" title="规则类型" :class="{ 'bad-field': badType(r) }"
@@ -491,6 +508,14 @@ async function requestClose(): Promise<void> {
                 <select v-model="r.policy" aria-label="策略" title="策略组 / 节点 / 内置策略" :class="{ 'bad-field': badPolicy(r.policy, i) }">
                   <option v-for="opt in selectedPolicy(r.policy ?? '')" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                 </select>
+                <div v-if="supportsNoResolve(r)" class="nr-toggle">
+                  <button
+                    class="switch" :class="{ on: r.noResolve }" role="switch"
+                    :aria-checked="Boolean(r.noResolve)" aria-label="no-resolve"
+                    title="no-resolve：IP 类目标不做 DNS 解析，开启后不主动解析域名"
+                    @click="r.noResolve = !r.noResolve"
+                  ></button>
+                </div>
               </div>
               <button class="mini-btn danger" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
             </div>

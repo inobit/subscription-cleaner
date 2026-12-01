@@ -10,6 +10,19 @@ export interface ResolvedRule {
   problem?: string;
 }
 
+/** 挂 no-resolve 有意义的 mihomo 规则名（本地 IP 类规则） */
+const IP_RULE_NAMES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-SUFFIX', 'IP-ASN', 'GEOIP']);
+/** Loon 侧支持 no-resolve 的本地规则名 */
+const LOON_IP_RULE_NAMES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'GEOIP']);
+
+function withNoResolve(line: string, noResolve: boolean | undefined, names: Set<string>): string {
+  if (!noResolve) return line;
+  const type = line.split(',')[0]?.trim() ?? '';
+  if (!names.has(type)) return line;
+  if (/(^|,)no-resolve(,|$)/.test(line)) return line;
+  return `${line},no-resolve`;
+}
+
 function paramsSuffix(params?: string[]): string {
   return params?.length ? `,${params.join(',')}` : '';
 }
@@ -18,7 +31,12 @@ function paramsSuffix(params?: string[]): string {
  * 把配置里的规则条目解析为某一端的实际规则行，并收集它依赖的组/规则集。
  * 规则决定配置拉进哪些组和规则集；节点永远全量内嵌。
  */
-export function resolveRule(entry: RuleEntry, meta: Meta, target: Target, rulesUrl: (slug: string) => string): ResolvedRule {
+export function resolveRule(
+  entry: RuleEntry,
+  meta: Meta,
+  target: Target,
+  rulesUrl: (slug: string, options?: { noResolve?: boolean }) => string,
+): ResolvedRule {
   const result: ResolvedRule = { groups: [], rulesets: [] };
   const addGroup = (policy?: string): void => {
     if (policy && meta.groups.some((g) => g.name === policy)) result.groups.push(policy);
@@ -28,13 +46,14 @@ export function resolveRule(entry: RuleEntry, meta: Meta, target: Target, rulesU
     addGroup(entry.policy);
     result.rulesets.push(entry.ruleset);
     if (target === 'mihomo') {
-      result.line = `RULE-SET,${entry.ruleset},${entry.policy}`;
+      const suffix = entry.noResolve ? ',no-resolve' : '';
+      result.line = `RULE-SET,${entry.ruleset},${entry.policy}${suffix}`;
     } else {
       const rs = meta.rulesets.find((r) => r.slug === entry.ruleset);
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${entry.ruleset} 没有 Loon 可用源（mrs-only 不生成 .list）`;
       } else {
-        result.remote = `${rulesUrl(entry.ruleset)}, policy = ${entry.policy}, tag = ${entry.ruleset}, enabled = true`;
+        result.remote = `${rulesUrl(entry.ruleset, { noResolve: entry.noResolve })}, policy = ${entry.policy}, tag = ${entry.ruleset}, enabled = true`;
       }
     }
     return result;
@@ -60,10 +79,11 @@ export function resolveRule(entry: RuleEntry, meta: Meta, target: Target, rulesU
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${value} 没有 Loon 可用源（mrs-only 不生成 .list）`;
       } else {
-        result.remote = `${rulesUrl(value)}, policy = ${policy}, tag = ${value}, enabled = true`;
+        result.remote = `${rulesUrl(value, { noResolve: entry.noResolve })}, policy = ${policy}, tag = ${value}, enabled = true`;
       }
     } else {
-      result.line = `${name},${value},${policy}${paramsSuffix(standard.params)}`;
+      const line = `${name},${value},${policy}${paramsSuffix(standard.params)}`;
+      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : IP_RULE_NAMES);
     }
     return result;
   }
@@ -85,7 +105,8 @@ export function resolveRule(entry: RuleEntry, meta: Meta, target: Target, rulesU
         result.remote = `${rulesUrl(entry.value)}, policy = ${policy}, tag = ${entry.value}, enabled = true`;
       }
     } else {
-      result.line = `${name},${entry.value},${policy}${paramsSuffix(entry.params)}`;
+      const line = `${name},${entry.value},${policy}${paramsSuffix(entry.params)}`;
+      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : IP_RULE_NAMES);
     }
     return result;
   }

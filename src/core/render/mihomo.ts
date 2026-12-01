@@ -11,12 +11,17 @@ export function ruleUrl(
   rulesBaseUrl: string,
   slug: string,
   ext: 'yaml' | 'list' | 'mrs',
-  token?: string
+  token?: string,
+  options?: { noResolve?: boolean }
 ): string {
   const base = rulesBaseUrl.replace(/\/$/, '');
   // 占位符保持原样（便于用户看到并替换），真实 token 才编码
   const value = token === '<your api token>' ? token : encodeURIComponent(token ?? '');
-  const query = token ? `?token=${value}` : '';
+  const params: string[] = [];
+  if (token) params.push(`token=${value}`);
+  // Loon 的 [Remote Rule] 行不能带 no-resolve，只能让下发内容变成 no-resolve 变体
+  if (options?.noResolve && ext === 'list') params.push('nr=1');
+  const query = params.length ? `?${params.join('&')}` : '';
   return `${base}/rules/${encodeURIComponent(slug)}.${ext}${query}`;
 }
 

@@ -72,3 +72,27 @@ describe('domain 目标无法表达的条目', () => {
     expect(emitRules(parsed.entries, 'list', 'domain').body).toBe('DOMAIN-KEYWORD,openai\n');
   });
 });
+
+describe('no-resolve 变体', () => {
+  it('只给 IP 类行幂等追加 no-resolve', async () => {
+    const { applyNoResolve } = await import('../../src/core/render/rule-convert.ts');
+    const input = [
+      'IP-CIDR,1.2.3.0/24',
+      'IP-CIDR6,2001:db8::/32',
+      'IP-ASN,13335',
+      'GEOIP,CN',
+      'DOMAIN-SUFFIX,a.com',
+      'DOMAIN-KEYWORD,openai',
+      'IP-CIDR,9.9.9.0/24,no-resolve',
+    ].join('\n');
+    const out = applyNoResolve(input).split('\n');
+    expect(out[0]).toBe('IP-CIDR,1.2.3.0/24,no-resolve');
+    expect(out[1]).toBe('IP-CIDR6,2001:db8::/32,no-resolve');
+    expect(out[2]).toBe('IP-ASN,13335,no-resolve');
+    expect(out[3]).toBe('GEOIP,CN,no-resolve');
+    expect(out[4]).toBe('DOMAIN-SUFFIX,a.com');
+    expect(out[5]).toBe('DOMAIN-KEYWORD,openai');
+    // 已带的不能重复追加
+    expect(out[6]).toBe('IP-CIDR,9.9.9.0/24,no-resolve');
+  });
+});
