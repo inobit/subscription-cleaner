@@ -1,8 +1,14 @@
 {
   "name": "subscription-cleaner",
   "version": "2.2.0",
-  "packageManager": "pnpm@10.26.1",
-  "description": "订阅节点清洗与 mihomo / Loon 配置生成服务",
+  "description": "mihomo / Loon 配置生成服务",
+  "keywords": [
+    "clash",
+    "proxy",
+    "subscription"
+  ],
+  "license": "ISC",
+  "author": "",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -21,29 +27,23 @@
     "deploy:dry": "pnpm build:ui && wrangler deploy --dry-run",
     "build": "vite build"
   },
-  "keywords": [
-    "subscription",
-    "proxy",
-    "clash"
-  ],
-  "author": "",
-  "license": "ISC",
+  "dependencies": {
+    "hono": "^3.12.0",
+    "js-yaml": "^4.1.0",
+    "vue": "3.5.46"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240401.0",
     "@eslint/js": "^9.23.0",
     "@types/js-yaml": "^4.0.9",
+    "@vitejs/plugin-vue": "6.0.11",
     "eslint": "^9.23.0",
     "globals": "^17.4.0",
     "typescript": "^5.3.3",
     "vite": "^8.4.0",
     "vite-node": "^1.1.0",
     "vitest": "^1.2.0",
-    "wrangler": "^4.0.0",
-    "@vitejs/plugin-vue": "6.0.11"
+    "wrangler": "^4.0.0"
   },
-  "dependencies": {
-    "hono": "^3.12.0",
-    "js-yaml": "^4.1.0",
-    "vue": "3.5.46"
-  }
+  "packageManager": "pnpm@10.26.1"
 }
