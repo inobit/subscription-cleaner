@@ -191,7 +191,6 @@ function showPreview(payload: { text: string; title: string; filename: string })
 
     <main>
       <section v-if="tab === 'overview'">
-        <header class="page-header"><h2>概览</h2></header>
         <div class="card">
           <h2>全局数量</h2>
           <div class="stats">

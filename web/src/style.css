@@ -187,10 +187,10 @@ label.inline input, .check input { width: auto; margin: 0; }
   background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 14px;
 }
 .appbar h1 { flex: 1; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-toggle { display: none; }
+.appbar .nav-toggle { display: none; }
 .page-header {
   position: sticky; top: var(--header-h); z-index: 7;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 12px;
   padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 12px;
 }
 .page-header h2 { margin: 0; font-size: 17px; }
@@ -341,11 +341,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .sidebar button { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border-color: transparent; }
   .sidebar button.active { background: var(--active-bg); }
   .sidebar .spacer { flex: 1; }
-  .nav-toggle { display: none; }
+  .appbar .nav-toggle { display: none; }
 }
 
 @media (max-width: 899px) {
-  .nav-toggle { display: inline-grid; }
+  .appbar .nav-toggle { display: inline-grid; }
   /* 下载链接：前缀最多占 42%，剩余空间留给 token 编辑 */
   .link-token .prefix { flex: 1 1 auto; }
   .link-row { gap: 6px; }

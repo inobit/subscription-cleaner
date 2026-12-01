@@ -194,7 +194,6 @@ async function runSpeedTest(tag: string): Promise<void> {
 <template>
   <section>
     <header class="page-header">
-      <h2>订阅源</h2>
       <button class="primary" title="新增订阅源" @click="create">＋ 新增订阅源</button>
     </header>
     <div class="source-list">

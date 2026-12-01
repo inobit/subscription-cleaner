@@ -55,7 +55,6 @@ onMounted(async () => {
 <template>
   <section>
     <header class="page-header">
-      <h2>配置</h2>
       <button class="primary" title="新增配置" @click="create">＋ 新增配置</button>
     </header>
 

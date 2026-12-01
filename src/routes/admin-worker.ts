@@ -209,21 +209,6 @@ export function createAdminRouter(): Hono {
   });
   admin.get('/tokens', listApiTokens);
 
-  /** 全局设置：目前只有测速用的测试地址 */
-  const DEFAULT_TEST_URL = 'http://www.gstatic.com/generate_204';
-  admin.get('/settings', async (c) => {
-    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
-    const testUrl = (await store.getSetting('testUrl')) ?? DEFAULT_TEST_URL;
-    return c.json({ testUrl });
-  });
-  admin.put('/settings', async (c) => {
-    const body = await c.req.json().catch(() => ({})) as { testUrl?: string };
-    const testUrl = String(body.testUrl ?? '').trim();
-    if (!/^https?:\/\//i.test(testUrl)) return c.json({ error: '测试地址必须是 http(s) URL' }, 400);
-    await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).setSetting('testUrl', testUrl);
-    return c.json({ ok: true, testUrl });
-  });
-
   /**
    * 订阅源预览：抓一次上游，把内容归一化成节点并输出 Clash YAML
    * 支持三种上游形态：裸分享链接、base64(分享链接换行分隔)、Clash YAML
@@ -292,7 +277,7 @@ export function createAdminRouter(): Hono {
     });
   });
 
-  /** 节点连通性测试：Worker 不能走代理，只能测 server:port 的 TCP/HTTP 可达性与耗时 */
+  /** 节点连通性测试：Worker 直连 server:port，只判断可达性与握手耗时，不经过代理 */
   admin.post('/latency', async (c) => {
     const body = await c.req.json().catch(() => ({})) as { server?: string; port?: number };
     const server = String(body.server ?? '').trim();
