@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import EntityList from './EntityList.vue';
-import { RULE_TYPES, ruleTypeLabel } from '../rule-types';
+import { RULE_TYPES, ruleTypeLabel, ruleTypeName } from '../rule-types';
 import { policyOptions } from '../policies';
 import { withStaleOption } from '../reference-options';
 import { askConfirm, toast } from '../notify';
