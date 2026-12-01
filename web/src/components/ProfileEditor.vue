@@ -178,10 +178,10 @@ function standardValue(slug: string): string {
   return found ? String(found.value ?? '') : '';
 }
 
-/** 标准规则行在“名称”列展示的值：规则集类型用 slug，其它为空 */
+/** 标准规则行在“名称”列展示的值：直接带出标准规则库里的名称 */
 function standardTagValue(r: any): string {
   const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
-  return rule?.type === 'ruleset' ? String(rule.value ?? '') : '';
+  return rule ? String(rule.name || rule.slug) : '';
 }
 
 function standardName(slug: string): string {

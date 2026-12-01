@@ -84,8 +84,8 @@ export function resolveRule(
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
         result.problem = `规则集 ${value} 没有 Loon 可用源（mrs-only 不生成 .list）`;
       } else {
-        // 标准规则行不可改名称，tag 回退到规则集 slug
-        const tag = entry.name?.trim() || value;
+        // 标准规则行不可改名称，tag 取标准规则库的名称，缺失时回退到规则集 slug
+        const tag = entry.name?.trim() || standard.name?.trim() || value;
         if (!tag) result.problem = `规则集 ${value} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`;
         else result.remote = `${rulesUrl(value, { noResolve: entry.noResolve })}, policy = ${policy}, tag = ${tag}, enabled = true`;
       }

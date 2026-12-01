@@ -34,7 +34,10 @@ export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[
     const slug = remoteRulesetOf(entry, meta);
     if (!slug) return;
     // 标准规则行不可改名称，tag 回退到规则集 slug
-    const tag = ('name' in entry ? entry.name?.trim() : '') || ('rule' in entry ? slug : '');
+    const standardName = 'rule' in entry
+      ? (meta.rules ?? []).find((r) => r.slug === entry.rule)?.name?.trim()
+      : '';
+    const tag = ('name' in entry ? entry.name?.trim() : '') || standardName || ('rule' in entry ? slug : '');
     if (!tag) return;
     const bucket = byTag.get(tag) ?? { rows: [], slugs: new Set<string>() };
     bucket.rows.push(i);

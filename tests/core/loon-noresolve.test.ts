@@ -82,12 +82,22 @@ describe('标准规则行的 tag 回退', () => {
     rules: [{ slug: 'std-rs', name: '标准规则集规则', type: 'ruleset', value: 'ads', defaultPolicy: 'PROXY' }],
   };
 
-  it('标准规则行不填 name 时用规则集 slug 作 tag', () => {
+  it('标准规则行不填 name 时用标准规则名称作 tag', () => {
     const profile = profileWith([{ rule: 'std-rs' }, { final: 'PROXY' }]);
     const { text, report } = renderLoon({ nodes: [], meta: stdMeta, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
     expect(report.problems).toEqual([]);
-    expect(text).toContain('tag = ads, enabled = true');
+    expect(text).toContain('tag = 标准规则集规则, enabled = true');
     expect(validateProfileForTarget(stdMeta, profile).issues.filter((i) => i.reason.includes('需要名称'))).toEqual([]);
+  });
+
+  it('标准规则名称缺失时回退到规则集 slug', () => {
+    const noName: Meta = {
+      ...stdMeta,
+      rules: [{ slug: 'std-rs', name: '', type: 'ruleset', value: 'ads', defaultPolicy: 'PROXY' }],
+    };
+    const profile = profileWith([{ rule: 'std-rs' }, { final: 'PROXY' }]);
+    const { text } = renderLoon({ nodes: [], meta: noName, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
+    expect(text).toContain('tag = ads, enabled = true');
   });
 
   it('标准规则行显式给了 name 时用 name 作 tag', () => {
