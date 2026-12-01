@@ -10,8 +10,8 @@ export interface ResolvedRule {
   problem?: string;
 }
 
-/** 挂 no-resolve 有意义的 mihomo 规则名（本地 IP 类规则） */
-const IP_RULE_NAMES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-SUFFIX', 'IP-ASN', 'GEOIP']);
+/** 挂 no-resolve 有意义的 mihomo 规则名（IP 类规则与 RULE-SET 引用） */
+const MIHOMO_NO_RESOLVE_NAMES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-SUFFIX', 'IP-ASN', 'GEOIP', 'RULE-SET']);
 /** Loon 侧支持 no-resolve 的本地规则名 */
 const LOON_IP_RULE_NAMES = new Set(['IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'GEOIP']);
 
@@ -83,7 +83,8 @@ export function resolveRule(
     }
     const policy = entry.policy ?? standard.defaultPolicy ?? '';
     addGroup(policy);
-    if (name === '[Remote Rule]') result.rulesets.push(standard.value);
+    // 引用规则集时两端都算依赖：mihomo 要生成 rule-providers，Loon 要生成 [Remote Rule]
+    if (standard.type === 'ruleset') result.rulesets.push(standard.value);
     const value = standard.value;
     if (target === 'loon' && name === '[Remote Rule]') {
       const rs = meta.rulesets.find((r) => r.slug === value);
@@ -95,7 +96,7 @@ export function resolveRule(
       }
     } else {
       const line = `${name},${value},${policy}${paramsSuffix(standard.params)}`;
-      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : IP_RULE_NAMES);
+      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : MIHOMO_NO_RESOLVE_NAMES);
     }
     return result;
   }
@@ -108,7 +109,7 @@ export function resolveRule(
     }
     const policy = entry.policy ?? '';
     addGroup(policy);
-    if (name === '[Remote Rule]') result.rulesets.push(entry.value);
+    if (entry.type === 'ruleset') result.rulesets.push(entry.value);
     if (target === 'loon' && name === '[Remote Rule]') {
       const rs = meta.rulesets.find((r) => r.slug === entry.value);
       if (!rs || !targetFeasible(rs.sources, 'loon')) {
@@ -119,7 +120,7 @@ export function resolveRule(
       }
     } else {
       const line = `${name},${entry.value},${policy}${paramsSuffix(entry.params)}`;
-      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : IP_RULE_NAMES);
+      result.line = withNoResolve(line, entry.noResolve, target === 'loon' ? LOON_IP_RULE_NAMES : MIHOMO_NO_RESOLVE_NAMES);
     }
     return result;
   }
@@ -127,6 +128,8 @@ export function resolveRule(
   if ('inline' in entry) {
     const parts = entry.inline.split(',').map((p) => p.trim());
     addGroup(parts[2]);
+    // 旧格式可能直接写 RULE-SET,<slug>,POLICY（或 Loon 的 RULE-SET 引用），同样要收依赖
+    if (parts[0]?.toUpperCase() === 'RULE-SET' && parts[1]) result.rulesets.push(parts[1]);
     result.line = entry.inline;
     return result;
   }

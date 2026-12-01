@@ -442,7 +442,7 @@ async function requestClose(): Promise<void> {
             <div class="row-head">
               <span class="head-handle" />
               <span>类型</span>
-              <span>{{ r.kind === 'standard' ? '名称' : '内容' }}</span>
+              <span>内容</span>
               <span>策略</span>
               <span v-if="supportsNoResolve(r)">no-resolve</span>
               <span class="head-action" />
