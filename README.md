@@ -27,30 +27,26 @@ pnpm dev
 
 ### 配置
 
-Worker 使用 KV 存储配置，需要在 Cloudflare Dashboard 中设置：
+Worker 用 D1 存配置、KV 存缓存，需要在 Cloudflare Dashboard 中准备：
 
-1. **创建 KV 命名空间**：在 Cloudflare Dashboard → Workers → KV 中创建
+1. **创建 KV 命名空间**（缓存用）：在 Cloudflare Dashboard → Workers → KV 中创建
 2. **绑定 KV**：在 `wrangler.toml` 中配置 KV 绑定：
    ```toml
    [[kv_namespaces]]
    binding = "SUBSCRIPTION_KV"
    id = "your-kv-namespace-id"
    ```
-3. **设置 AUTH_TOKEN**：`pnpm gen` 生成后，执行 `npx wrangler secret put AUTH_TOKEN`（或在 Dashboard → Workers → 你的 Worker → Settings → Variables 中添加为 Secret）
-4. **配置订阅源**：通过 KV 存储配置（键名：`config:sources`）
-5. **配置手动代理**：通过 KV 存储配置（键名：`config:proxies`，可选）
+3. **创建 D1 数据库**：`npx wrangler d1 create subscription-config`，把返回的 `database_id` 写入 `wrangler.toml`，再执行 `pnpm db:migrate` 应用迁移
+4. **设置管理凭据**：
+   ```bash
+   npx wrangler secret put ADMIN_PASSWORD     # 管理界面登录密码
+   npx wrangler secret put SESSION_SECRET     # 会话签名密钥，可用 pnpm gen 生成
+   ```
+5. **创建 API token**：登录管理界面后在「设置」里创建，用于订阅与配置下载（`/mihomo?token=…` 等），服务端只存 hash
 
-### 生成 Auth Token
+### 关于 SESSION_SECRET
 
-```bash
-# 生成 48 位十六进制随机 Token（192 bit 熵）
-pnpm gen
-
-# 写入 Worker secret
-npx wrangler secret put AUTH_TOKEN
-```
-
-Token 无过期时间；泄露或需更换时，重新生成并 `secret put` 覆盖即可（旧 Token 立即失效）。
+管理界面登录成功后下发的是签名 Cookie：`session=<过期时间>.<HMAC-SHA256 签名>`。`SESSION_SECRET` 就是这个 HMAC 的密钥，不落库、不进前端。更换它会让所有已登录会话立即失效（相当于强制全体重新登录），适合怀疑泄露时轮换。
 
 ## 部署
 
@@ -233,7 +229,8 @@ LOG_LEVEL = "info"
 enabled = true
 head_sampling_rate = 1
 
-# AUTH_TOKEN 通过 wrangler secret / Dashboard 设置，不要提交到 git
+# secrets：ADMIN_PASSWORD（管理登录密码）、SESSION_SECRET（会话签名密钥），
+# 通过 wrangler secret 或 Dashboard 设置，不要提交到 git
 ```
 
 > 启用 `[observability]` 后，可在 Dashboard → Worker → Observability 查看调用日志（免费版保留 3 天，20 万条/天）。

@@ -101,7 +101,7 @@ describe('多条 API token 管理接口', () => {
     expect(((await list.json()) as { tokens: unknown[] }).tokens).toHaveLength(0);
   });
 
-  it('读取鉴权兼容静态 token、任意 D1 token，并拒绝过期与未知 token', async () => {
+  it('读取鉴权只认 D1 token，并拒绝过期与未知 token', async () => {
     const created = await admin.request('/tokens', {
       method: 'POST', headers, body: JSON.stringify({ label: 'reader', lifetime: 'never' }),
     }, env(db));
@@ -110,13 +110,12 @@ describe('多条 API token 管理接口', () => {
     const reader = new Hono();
     reader.get('/read', readAuthMiddleware, (c) => c.json({ ok: true }));
 
-    expect((await reader.request('/read?token=smoke-token', {}, env(db))).status).toBe(200);
     expect((await reader.request(`/read?token=${token}`, {}, env(db))).status).toBe(200);
+    expect((await reader.request('/read?token=smoke-token', {}, env(db))).status).toBe(401);
     expect((await reader.request('/read?token=wrong', {}, env(db))).status).toBe(401);
 
     db.rows[0].expires_at = new Date(Date.now() - 1000).toISOString();
     expect((await reader.request(`/read?token=${token}`, {}, env(db))).status).toBe(401);
-    expect((await reader.request('/read?token=smoke-token', {}, env(db))).status).toBe(200);
   });
 
   it('未知有效期选项返回 400', async () => {

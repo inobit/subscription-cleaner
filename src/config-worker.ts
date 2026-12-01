@@ -4,8 +4,6 @@
 export interface WorkerEnv {
   SUBSCRIPTION_KV: KVNamespace;
   CONFIG_DB: D1Database;
-  /** 机器客户端使用的 API token（兼容旧静态 token） */
-  AUTH_TOKEN: string;
   /** 管理 UI 登录密码与会话签名密钥（wrangler secret） */
   ADMIN_PASSWORD: string;
   SESSION_SECRET: string;

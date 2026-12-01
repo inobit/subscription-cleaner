@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import * as yaml from 'js-yaml';
 import { aggregateSubscriptions } from '../services/subscription-worker';
 import { fetchSubscription } from '../services/shared';
-import { authMiddleware } from '../middleware/auth-worker';
+import { readAuthMiddleware } from '../middleware/read-auth.ts';
 import { createChildLogger } from '../utils/logger-worker';
 
 const logger = createChildLogger('routes');
@@ -11,7 +11,7 @@ export function createSubscriptionRouter(): Hono {
   const router = new Hono();
 
   // 应用认证中间件
-  router.use('*', authMiddleware);
+  router.use('*', readAuthMiddleware);
 
   /**
    * GET /subscription
