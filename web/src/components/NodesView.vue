@@ -18,6 +18,8 @@ const nodes = ref<StoredNode[]>([]);
 const sources = ref<SourceMeta[]>([]);
 const syncStatus = ref<Record<string, any>>({});
 const loading = ref(false);
+/** 同一条错误只提示一次，避免 focus 刷新时反复弹 */
+const lastError = ref('');
 const syncing = ref(false);
 const batchTesting = ref(false);
 /** 本次会话内测速结果，优先于库里的 lastTest */
@@ -45,15 +47,20 @@ async function load(sync = false): Promise<void> {
     nodes.value = res.nodes ?? [];
     sources.value = res.sources ?? [];
     syncStatus.value = res.syncStatus ?? {};
+    lastError.value = '';
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
+    const message = e instanceof Error ? e.message : String(e);
+    if (message !== lastError.value) {
+      lastError.value = message;
+      toast.error(`读取节点失败：${message}`);
+    }
   } finally {
     loading.value = false;
     syncing.value = false;
   }
 }
 
-onMounted(() => load(true));
+onMounted(() => load(false));
 /** 回到页面时刷新一次，不做轮询 */
 function onFocus(): void { if (!document.hidden && !loading.value) void load(false); }
 onMounted(() => window.addEventListener('focus', onFocus));
@@ -218,13 +225,10 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
     <header class="page-header">
       <span class="note" style="margin-right:auto">{{ total }} 个节点 · 启用 {{ enabledCount }}</span>
       <div class="page-actions">
-        <button class="with-icon" :disabled="syncing" title="从所有节点源重新拉取" @click="load(true)">
-          <span v-if="syncing" class="spinner" aria-hidden="true" />同步
-        </button>
         <button class="with-icon" :disabled="batchTesting || !total" title="测试所有启用节点" @click="testAll">
           <span v-if="batchTesting" class="spinner" aria-hidden="true" />测速
         </button>
-        <button title="新增节点源" @click="createSource">节点源</button>
+        <button title="新增节点源" @click="createSource">＋ 新增节点源</button>
         <button class="primary" title="新增手动节点" @click="openNode(null)">＋ 新增节点</button>
       </div>
     </header>

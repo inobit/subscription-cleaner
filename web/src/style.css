@@ -104,7 +104,7 @@ input[type='checkbox'] { width: auto; margin: 0; accent-color: var(--accent-text
 textarea { resize: vertical; }
 /* label 文字与输入框内文字左对齐（输入框左右 padding 为 10px） */
 label { display: block; margin: 12px 0; color: var(--muted); padding-left: 10px; }
-label.inline, .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding-left: 0; }
+label.inline, .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding-left: 10px; }
 label.inline input, .check input { width: auto; margin: 0; }
 
 .card {
