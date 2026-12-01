@@ -1,0 +1,187 @@
+<script setup lang="ts">
+import { computed, reactive, ref } from 'vue';
+import EntityDrawer from './EntityDrawer.vue';
+import EntityList from './EntityList.vue';
+import TrashIcon from './TrashIcon.vue';
+import SearchIcon from './SearchIcon.vue';
+import TargetExtraEditor from './TargetExtraEditor.vue';
+import { post } from '../api';
+import { builtinOptions } from '../policies';
+import { withStaleOption } from '../reference-options';
+import { askConfirm, toast } from '../notify';
+import { hasIssue, statusOf, type ImpactMap } from '../impact';
+import { targetBadges } from '../badges';
+import { groupTargets } from '../targets';
+
+const props = defineProps<{
+  meta: any;
+  save: (meta: any) => Promise<void>;
+  impact?: ImpactMap;
+}>();
+
+const blank = () => ({ name: '', type: 'select', icon: '', testUrl: '', interval: undefined as number | undefined, tolerance: undefined as number | undefined, members: [] as any[], extra: {} as Record<string, Record<string, any>> });
+const builtins = builtinOptions();
+const form = reactive(blank());
+const snapshot = ref(JSON.stringify(blank()));
+const editing = ref<string | null>(null);
+const open = ref(false);
+const previews = reactive<Record<number, string>>({});
+const dragIndex = ref<number | null>(null);
+
+const refCount = (name: string): number =>
+  (props.meta.groups ?? []).filter((g: any) => g.members?.some((m: any) => m.group === name)).length +
+  (props.meta.profiles ?? []).filter((p: any) => p.groups?.some((g: any) => g.group === name)).length;
+
+const memberLabel = (m: any): string =>
+  'node' in m ? `节点 ${m.node}` : 'group' in m ? `子组 ${m.group}` : 'builtin' in m ? `内置 ${m.builtin}` : `filter ${m.filter?.include ?? ''}`;
+
+function badMember(m: any, index: number): boolean {
+  return hasIssue(props.impact, 'group', editing.value ?? form.name, 'members[].group', index)
+    || ('group' in m && Boolean(m.group) && !(props.meta.groups ?? []).some((g: any) => g.name === m.group));
+}
+
+const items = computed(() => (props.meta.groups ?? []).map((g: any) => {
+  const state = statusOf(props.impact, 'group', g.name);
+  return {
+    key: String(g.name),
+    title: g.name,
+    summary: `${g.type} · ${g.members?.length ?? 0} 个成员 · 被引用 ${refCount(g.name)} 次`,
+    badges: [
+      ...targetBadges(groupTargets(g)),
+      ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
+    ],
+  };
+}));
+const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
+
+function fill(group: any): void {
+  Object.assign(form, blank(), JSON.parse(JSON.stringify(group)));
+  snapshot.value = JSON.stringify(form);
+  Object.keys(previews).forEach((k) => delete previews[Number(k)]);
+}
+function create(): void { editing.value = null; fill(blank()); open.value = true; }
+function select(key: string): void {
+  const group = (props.meta.groups ?? []).find((g: any) => g.name === key);
+  if (!group) return;
+  editing.value = key; fill(group); open.value = true;
+}
+function close(): void { open.value = false; editing.value = null; }
+
+function addMember(kind: string): void {
+  const m: any = kind === 'node' ? { node: '' }
+    : kind === 'group' ? { group: '' }
+      : kind === 'builtin' ? { builtin: 'DIRECT' }
+        : { filter: { include: '', exclude: '' } };
+  form.members.push(m); // 四种成员一律插到末尾
+}
+function dropMember(index: number): void {
+  if (dragIndex.value === null || dragIndex.value === index) return;
+  const [moved] = form.members.splice(dragIndex.value, 1);
+  form.members.splice(index, 0, moved);
+  dragIndex.value = null;
+}
+
+async function preview(index: number): Promise<void> {
+  const m = form.members[index];
+  if (!m?.filter) return;
+  try {
+    const res = await post<any>('/preview', { scope: 'filter', include: m.filter.include, exclude: m.filter.exclude });
+    if (res.matched === 0) toast.warn('没有匹配到任何节点，请检查 include / exclude 正则');
+    else toast.info(`命中 ${res.matched}/${res.total}：${(res.names ?? []).slice(0, 5).join(', ')}`);
+  } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+}
+
+async function save(): Promise<void> {
+  if (!form.name) { toast.error('名称必填'); return; }
+  try {
+    const clean = JSON.parse(JSON.stringify(form));
+    if (!clean.icon) delete clean.icon;
+    clean.members = clean.members.filter((m: any) =>
+      'node' in m ? Boolean(m.node) : 'group' in m ? Boolean(m.group) : 'builtin' in m ? Boolean(m.builtin) : Boolean(m.filter?.include || m.filter?.exclude));
+    const next = JSON.parse(JSON.stringify(props.meta));
+    const i = next.groups.findIndex((g: any) => g.name === editing.value);
+    if (i >= 0) next.groups[i] = clean; else next.groups.push(clean);
+    await props.save(next);
+    toast.info('策略组已保存');
+    close();
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+
+async function remove(): Promise<void> {
+  if (!editing.value || !await askConfirm(`删除策略组 ${editing.value}？`)) return;
+  try {
+    const next = JSON.parse(JSON.stringify(props.meta));
+    next.groups = next.groups.filter((g: any) => g.name !== editing.value);
+    await props.save(next);
+    toast.info('策略组已删除');
+    close();
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+</script>
+
+<template>
+  <EntityList title="策略组" :items="items" :selected="editing" create-label="新增策略组" @select="select" @create="create" />
+  <EntityDrawer
+    :open="open" :title="editing ? `编辑 ${editing}` : '新增策略组'"
+    :dirty="dirty" :delete-label="editing ? '策略组' : ''"
+    :impact="statusOf(impact, 'group', editing)" :impact-key="`group:${editing ?? ''}`"
+    @close="close" @delete="remove" @save="save"
+  >
+    <label>名称<input v-model="form.name" /></label>
+    <div class="two">
+      <label>类型<select v-model="form.type"><option>select</option><option>url-test</option><option>fallback</option></select></label>
+      <label>testUrl<input v-model="form.testUrl" /></label>
+    </div>
+    <label>图标 URL（mihomo 输出 icon，Loon 输出 img-url）<input v-model="form.icon" class="mono" placeholder="https://…/icon.png" /></label>
+    <div class="two">
+      <label>interval<input v-model.number="form.interval" type="number" /></label>
+      <label>tolerance<input v-model.number="form.tolerance" type="number" /></label>
+    </div>
+    <TargetExtraEditor v-model="form.extra" />
+
+    <h3>成员（有序）</h3>
+    <p class="note">拖动左侧手柄排序；filter 的实时匹配结果直接显示在该成员行内。</p>
+    <div v-for="(m, i) in form.members" :key="i" class="drag-item">
+      <div
+        class="edit-row" :class="{ dragging: dragIndex === i }"
+        :style="{ '--cols': 'filter' in m ? 3 : 1 }" @dragover.prevent @drop="dropMember(i)"
+      >
+        <div class="row-head">
+          <span class="head-handle" />
+          <span>{{ 'node' in m ? '节点名' : 'group' in m ? '子组' : 'builtin' in m ? '内置策略' : 'include' }}</span>
+          <template v-if="'filter' in m"><span>exclude</span><span /></template>
+          <span class="head-action" />
+        </div>
+        <div class="row-controls">
+        <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = i" @dragend="dragIndex = null">⠿</span>
+        <div class="fields">
+          <template v-if="'node' in m">
+            <input v-model="m.node" class="wide" placeholder="节点全名" aria-label="节点名" title="节点名" />
+          </template>
+          <template v-else-if="'group' in m">
+            <input v-model="m.group" class="wide" placeholder="组名" aria-label="子组" title="子组" :class="{ 'bad-field': badMember(m, i) }" />
+          </template>
+          <template v-else-if="'builtin' in m">
+            <select v-model="m.builtin" class="wide" aria-label="内置策略" title="内置策略">
+              <option v-for="p in withStaleOption(builtins, m.builtin)" :key="p.value" :value="p.value">{{ p.label }}</option>
+            </select>
+          </template>
+          <template v-else>
+            <input v-model="m.filter.include" class="mono" placeholder="(?i)^master.*(港|HK)" aria-label="include" title="include 正则" />
+            <input v-model="m.filter.exclude" class="mono" placeholder="中转" aria-label="exclude" title="exclude 正则" />
+            <button class="mini-btn" title="实时匹配" @click="preview(i)"><SearchIcon /></button>
+            <p v-if="previews[i]" class="member-preview mono">{{ previews[i] }}</p>
+          </template>
+        </div>
+        <button class="mini-btn danger" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <button @click="addMember('node')">＋ 节点</button>
+      <button @click="addMember('group')">＋ 子组</button>
+      <button @click="addMember('builtin')">＋ 内置</button>
+      <button @click="addMember('filter')">＋ filter</button>
+    </div>
+  </EntityDrawer>
+</template>

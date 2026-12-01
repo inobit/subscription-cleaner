@@ -1,0 +1,254 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import EntityDrawer from './EntityDrawer.vue';
+import EntityList from './EntityList.vue';
+import TrashIcon from './TrashIcon.vue';
+import { askConfirm, toast } from '../notify';
+import { api, post } from '../api';
+import { statusOf, type ImpactMap } from '../impact';
+import { targetBadges } from '../badges';
+import { rulesetTargetList } from '../targets';
+
+type Target = 'mihomo' | 'loon';
+interface SourceRow { url: string; target: Target }
+
+const props = defineProps<{
+  meta: any;
+  save: (meta: any) => Promise<void>;
+  impact?: ImpactMap;
+}>();
+
+const TARGETS: Target[] = ['mihomo', 'loon'];
+const blank = () => ({ slug: '', name: '', behavior: 'classical', sources: [] as SourceRow[] });
+const form = reactive(blank());
+const snapshot = ref(JSON.stringify(blank()));
+const editing = ref<string | null>(null);
+const open = ref(false);
+const badges = reactive<Record<string, Record<Target, boolean>>>({});
+const provenance = ref<Record<string, any>>({});
+const sourceDragIndex = ref<number | null>(null);
+
+async function refreshProvenance(): Promise<void> {
+  try {
+    provenance.value = (await api<any>('/rulesets/provenance')).provenance ?? {};
+  } catch {
+    provenance.value = {};
+  }
+}
+
+async function refreshBadges(): Promise<void> {
+  try {
+    const res = await post<any>('/preview', { scope: 'rulesets' });
+    for (const rs of props.meta.rulesets ?? []) {
+      badges[rs.slug] = res.feasibility?.[rs.slug] ?? { mihomo: false, loon: false };
+    }
+  } catch {
+    for (const rs of props.meta.rulesets ?? []) badges[rs.slug] = { mihomo: false, loon: false };
+  }
+}
+onMounted(() => {
+  void refreshBadges();
+  void refreshProvenance();
+  // 离开页面再回来时重新拉一次，简单够用
+  window.addEventListener('focus', refreshProvenance);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshProvenance);
+});
+watch(() => props.meta, () => { void refreshBadges(); void refreshProvenance(); });
+
+
+const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
+  const state = statusOf(props.impact, 'ruleset', rs.slug);
+  return {
+    key: String(rs.slug),
+    title: rs.name || rs.slug,
+    summary: `${rs.slug} · ${rs.behavior} · ${(rs.sources ?? []).length} 个源`,
+    note: provenanceText(rs.slug),
+    noteClass: provenanceClass(rs.slug),
+    badges: [
+      ...targetBadges(rulesetTargetList(rs.sources)),
+      ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
+    ],
+  };
+}));
+const MODE_LABEL: Record<string, string> = { passthrough: '原格式', convert: '转换', extract: '抽取' };
+
+function pad(n: number): string { return String(n).padStart(2, '0'); }
+function stamp(ms?: number): string {
+  if (!ms) return '—';
+  const d = new Date(ms);
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 该集最近的一条记录（多个目标格式取最新） */
+function latestOf(slug: string): any {
+  const byExt = provenance.value[slug];
+  if (!byExt) return null;
+  const entries = Object.values(byExt) as any[];
+  return entries.sort((a, b) => (b?.last?.at ?? 0) - (a?.last?.at ?? 0))[0] ?? null;
+}
+
+/** 卡片上的一行溯源：时间 · 源格式 · 方式 · 保留/丢弃 */
+function provenanceText(slug: string): string {
+  const entry = latestOf(slug);
+  const last = entry?.last;
+  if (!last) return '';
+  const src = last.sourceUrl ? shortSource(last.sourceUrl) : '未知源';
+  const head = `${stamp(last.at)} · ${src} · ${last.sourceFormat ?? '未知格式'} · ${MODE_LABEL[last.mode] ?? last.mode}`;
+  if (last.outcome === 'ok') {
+    return `${head} · 保留 ${last.kept} / 丢弃 ${last.dropped}`;
+  }
+  if (last.outcome === 'stale') return `${head} · 回源失败，发旧缓存：${last.error ?? ''}`;
+  return `${head} · 失败：${last.error ?? ''}（保留 ${last.kept} / 丢弃 ${last.dropped}）`;
+}
+
+/** 卡片显示实际用源：去掉协议前缀的完整 URL */
+function shortSource(url: string): string {
+  return url.replace(/^https?:\/\//i, '');
+}
+
+/** 卡片溯源行的严重级别，用于着色 */
+function provenanceClass(slug: string): string {
+  const last = latestOf(slug)?.last;
+  if (!last) return '';
+  return last.outcome === 'ok' ? 'prov-ok' : last.outcome === 'stale' ? 'prov-stale' : 'prov-error';
+}
+
+const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
+
+/** 旧数据没有 target：mrs 只归 mihomo，文本源补成两端各一条，避免编辑后丢失可用性 */
+function expandLegacySources(sources: any[]): SourceRow[] {
+  return sources.flatMap((s) => {
+    if (s.target === 'mihomo' || s.target === 'loon') return [{ url: s.url, target: s.target as Target }];
+    const isMrs = /\.mrs(?:$|[?#])/i.test(s.url ?? '');
+    return isMrs
+      ? [{ url: s.url, target: 'mihomo' as Target }]
+      : [{ url: s.url, target: 'mihomo' as Target }, { url: s.url, target: 'loon' as Target }];
+  });
+}
+
+function fill(rs: any): void {
+  Object.assign(form, blank());
+  form.slug = rs.slug;
+  form.name = rs.name;
+  form.behavior = rs.behavior ?? 'classical';
+  form.sources = expandLegacySources(rs.sources ?? []);
+  snapshot.value = JSON.stringify(form);
+}
+function create(): void { editing.value = null; fill(blank()); open.value = true; }
+function select(key: string): void {
+  void refreshProvenance();
+  const rs = (props.meta.rulesets ?? []).find((r: any) => r.slug === key);
+  if (!rs) return;
+  editing.value = key; fill(rs); open.value = true;
+}
+function close(): void { open.value = false; editing.value = null; }
+function addSource(): void { form.sources.push({ url: '', target: 'mihomo' }); }
+function dropSource(index: number): void { form.sources.splice(index, 1); }
+function dropSourceAt(index: number): void {
+  if (sourceDragIndex.value === null || sourceDragIndex.value === index) return;
+  const [moved] = form.sources.splice(sourceDragIndex.value, 1);
+  form.sources.splice(index, 0, moved);
+  sourceDragIndex.value = null;
+}
+
+async function save(): Promise<void> {
+  if (!form.slug || !form.sources.length) { toast.error('slug 与至少一个源必填'); return; }
+  if (form.sources.some((s) => !s.url.trim())) { toast.error('每个源都要填写 url'); return; }
+  try {
+    const proposed = {
+      slug: form.slug, name: form.name || form.slug, behavior: form.behavior,
+      sources: form.sources.map((s) => ({ url: s.url.trim(), target: s.target })),
+    };
+    const checks = await Promise.all(TARGETS.map(async (target) => ({
+      target,
+      result: await post<any>('/preview', { scope: 'ruleset', slug: proposed.slug, target, ruleset: proposed }),
+    })));
+    if (checks.every((c) => !c.result.feasible)) { toast.error('该规则集在 mihomo 和 Loon 均不可用，请检查 URL 与 target'); return; }
+    const next = JSON.parse(JSON.stringify(props.meta));
+    const i = next.rulesets.findIndex((r: any) => r.slug === editing.value);
+    if (i >= 0) next.rulesets[i] = proposed; else next.rulesets.push(proposed);
+    await props.save(next);
+    await refreshProvenance();
+    toast.info('规则集已保存');
+    close();
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+
+async function remove(): Promise<void> {
+  if (!editing.value || !await askConfirm(`删除规则集 ${editing.value}？引用它的配置会失去该规则。`)) return;
+  try {
+    const next = JSON.parse(JSON.stringify(props.meta));
+    next.rulesets = next.rulesets.filter((r: any) => r.slug !== editing.value);
+    await props.save(next);
+    toast.info('规则集已删除');
+    close();
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+</script>
+
+<template>
+  <EntityList title="规则集" :items="items" :selected="editing" create-label="新增规则集" @select="select" @create="create" />
+  <EntityDrawer
+    :open="open" :title="editing ? `编辑 ${editing}` : '新增规则集'"
+    :dirty="dirty" :delete-label="editing ? '规则集' : ''"
+    :impact="statusOf(impact, 'ruleset', editing)" :impact-key="`ruleset:${editing ?? ''}`"
+    @close="close" @delete="remove" @save="save"
+  >
+    <div class="two">
+      <label>slug<input v-model="form.slug" class="mono" /></label>
+      <label>名称<input v-model="form.name" /></label>
+    </div>
+    <label>behavior<select v-model="form.behavior"><option>classical</option><option>domain</option><option>ipcidr</option></select></label>
+
+    <div v-if="editing" class="prov-block">
+      <h3>取源记录（最近 10 次）</h3>
+      <p v-if="!latestOf(editing)" class="note">尚无取源记录：客户端拉取一次该规则集后即可看到。</p>
+      <template v-else>
+        <dl>
+          <dt>拉取时间</dt><dd>{{ stamp(latestOf(editing).last.at) }}</dd>
+          <dt>实际用源</dt><dd class="mono">{{ latestOf(editing).last.sourceUrl ?? '—' }}</dd>
+          <dt>源格式</dt><dd>{{ latestOf(editing).last.sourceFormat ?? '—' }}</dd>
+          <dt>方式</dt><dd>{{ MODE_LABEL[latestOf(editing).last.mode] ?? latestOf(editing).last.mode }}</dd>
+          <dt>保留 / 丢弃</dt><dd>{{ latestOf(editing).last.kept }} / {{ latestOf(editing).last.dropped }}</dd>
+          <dt>结果</dt><dd :class="provenanceClass(editing)">{{ latestOf(editing).last.outcome === 'ok' ? '成功' : latestOf(editing).last.outcome === 'stale' ? '回源失败，发旧缓存' : '失败' }}</dd>
+          <dt v-if="latestOf(editing).last.error">原因</dt><dd v-if="latestOf(editing).last.error">{{ latestOf(editing).last.error }}</dd>
+        </dl>
+        <table v-if="latestOf(editing).history?.length" class="prov-history">
+          <thead><tr><th>时间</th><th>保留</th><th>丢弃</th><th>结果</th></tr></thead>
+          <tbody>
+            <tr v-for="(h, hi) in latestOf(editing).history" :key="hi">
+              <td>{{ stamp(h.at) }}</td><td>{{ h.kept }}</td><td>{{ h.dropped }}</td>
+              <td :class="h.outcome === 'ok' ? 'prov-ok' : h.outcome === 'stale' ? 'prov-stale' : 'prov-error'">{{ h.outcome === 'ok' ? '成功' : h.outcome === 'stale' ? '旧缓存' : '失败' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+    </div>
+
+    <h3>来源（可添加多个）</h3>
+    <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo。</p>
+    <div v-for="(source, i) in form.sources" :key="i" class="drag-item">
+      <div class="edit-row" :style="{ '--cols': 2 }" @dragover.prevent @drop="dropSourceAt(i)">
+        <div class="row-head">
+          <span class="head-handle" />
+          <span>地址</span>
+          <span>目标</span>
+          <span class="head-action" />
+        </div>
+        <div class="row-controls">
+        <span class="handle" title="拖动排序" draggable="true" @dragstart="sourceDragIndex = i" @dragend="sourceDragIndex = null">⠿</span>
+        <div class="fields">
+          <input v-model="source.url" class="mono" placeholder="https://…" aria-label="URL" title="来源 URL" />
+          <select v-model="source.target" aria-label="target" title="供哪个端使用">
+            <option v-for="t in TARGETS" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </div>
+        <button class="mini-btn danger" :title="`删除第 ${i + 1} 个源`" @click="dropSource(i)"><TrashIcon /></button>
+        </div>
+      </div>
+    </div>
+    <div class="actions"><button title="添加 source" @click="addSource">＋ 添加 source</button></div>
+  </EntityDrawer>
+</template>
