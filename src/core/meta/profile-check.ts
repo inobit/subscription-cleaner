@@ -68,10 +68,10 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   }
 
   visible.forEach(({ entry, i }) => {
-    if (target === 'loon') {
+    if (target === 'loon' && !('rule' in entry)) {
+      // 标准规则行的 tag 回退到规则集 slug，只有手写的规则集行需要显式名称
       const slug = 'ruleset' in entry ? entry.ruleset
-        : 'rule' in entry ? (standards.find((r) => r.slug === entry.rule)?.type === 'ruleset' ? entry.rule : null)
-          : 'type' in entry && entry.type === 'ruleset' ? entry.value : null;
+        : 'type' in entry && entry.type === 'ruleset' ? entry.value : null;
       if (slug && !(('name' in entry ? entry.name : '') ?? '').trim()) {
         add(`规则集 ${slug} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`, 'rules[].name', i);
       }

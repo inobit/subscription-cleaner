@@ -33,7 +33,8 @@ export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[
     if (entry.only && !entry.only.includes('loon')) return;
     const slug = remoteRulesetOf(entry, meta);
     if (!slug) return;
-    const tag = 'name' in entry ? (entry.name?.trim() ?? '') : '';
+    // 标准规则行不可改名称，tag 回退到规则集 slug
+    const tag = ('name' in entry ? entry.name?.trim() : '') || ('rule' in entry ? slug : '');
     if (!tag) return;
     const bucket = byTag.get(tag) ?? { rows: [], slugs: new Set<string>() };
     bucket.rows.push(i);

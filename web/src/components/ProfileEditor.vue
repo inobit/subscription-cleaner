@@ -50,7 +50,7 @@ const saveIssues = ref<Array<{ fieldPath: string; rowIndex?: number; reason: str
 
 function normalize(r: any): any {
   if ('final' in r || r.type === 'final') return { kind: 'final', final: r.final ?? r.value };
-  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
+  if ('rule' in r) return { kind: 'standard', rule: r.rule, policy: r.policy ?? '', noResolve: Boolean(r.noResolve) };
   if ('ruleset' in r) return { kind: 'ruleset', ruleset: r.ruleset, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
   if ('type' in r) return { kind: 'direct', type: r.type, value: r.value, policy: r.policy ?? '', noResolve: Boolean(r.noResolve), name: r.name ?? '' };
   const direct = inlineToRule(r.inline ?? '');
@@ -178,6 +178,12 @@ function standardValue(slug: string): string {
   return found ? String(found.value ?? '') : '';
 }
 
+/** 标准规则行在“名称”列展示的值：规则集类型用 slug，其它为空 */
+function standardTagValue(r: any): string {
+  const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
+  return rule?.type === 'ruleset' ? String(rule.value ?? '') : '';
+}
+
 function standardName(slug: string): string {
   const found = (props.meta.rules ?? []).find((r: any) => r.slug === slug);
   return found ? String(found.name || slug) : `旧值：${slug}（已失效）`;
@@ -244,8 +250,6 @@ function toggleStandard(rule: any): void {
     rule: rule.slug,
     policy: rule.defaultPolicy ?? '',
     noResolve: Boolean(rule.noResolve),
-    // Loon 的 [Remote Rule] 需要名称作 tag，默认填规则集 slug
-    ...(currentTarget.value === 'loon' && rule.type === 'ruleset' ? { name: String(rule.value ?? '') } : {}),
   });
 }
 function typeOf(row: any): string {
@@ -263,7 +267,8 @@ function build(): any {
     const nr = r.noResolve ? { noResolve: true } : {};
     const tag = r.name?.trim() ? { name: r.name.trim() } : {};
     if (r.kind === 'ruleset') return { ruleset: r.ruleset, policy: r.policy, ...nr, ...tag };
-    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}), ...nr, ...tag };
+    // 标准规则行只允许改策略与 no-resolve，名称（tag）使用时从标准规则库取
+    if (r.kind === 'standard') return { rule: r.rule, ...(r.policy ? { policy: r.policy } : {}), ...nr };
     if (r.kind === 'direct') return { type: r.type, value: r.value, ...(r.policy ? { policy: r.policy } : {}), ...nr, ...tag };
     return { final: r.final };
   });
@@ -490,10 +495,11 @@ async function requestClose(): Promise<void> {
                 </select>
                 <input v-else-if="r.kind === 'standard'" :value="standardValue(r.rule)" disabled aria-label="内容" :title="`来自标准规则库：${standardName(r.rule)}`" :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }" />
                 <input
-                  v-model="r.name" aria-label="名称" class="mono"
-                  :disabled="!supportsTag(r)"
-                  :placeholder="supportsTag(r) ? (currentTarget === 'loon' ? '必填，作为 Loon tag' : '可选，Loon 用') : '—'"
-                  :title="supportsTag(r) ? (currentTarget === 'loon' ? 'Loon 的 [Remote Rule] tag，必填且不能重复' : 'Loon 的 [Remote Rule] tag，mihomo 输出会忽略它') : '只有规则集引用在 Loon 里需要 tag'"
+                  v-if="r.kind === 'standard'" :value="standardTagValue(r)" disabled aria-label="名称" class="mono"
+                />
+                <input
+                  v-else v-model="r.name" aria-label="名称" class="mono"
+                  :class="{ 'bad-field': currentTarget === 'loon' && supportsTag(r) && !String(r.name ?? '').trim() }"
                 />
                 <select v-model="r.policy" aria-label="策略" title="策略组 / 节点 / 内置策略" :class="{ 'bad-field': badPolicy(r.policy, i) }">
                   <option v-for="opt in selectedPolicy(r.policy ?? '')" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
