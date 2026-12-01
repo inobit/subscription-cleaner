@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import * as yaml from 'js-yaml';
-import { aggregateSubscriptions } from '../services/subscription-worker';
+import { loadRenderNodes } from '../services/node-sync.ts';
 import { fetchSubscription } from '../services/shared';
+import { D1ConfigStore } from '../storage/d1-config.ts';
+import type { WorkerEnv } from '../config-worker.ts';
 import { readAuthMiddleware } from '../middleware/read-auth.ts';
 import { createChildLogger } from '../utils/logger-worker';
 
@@ -20,15 +22,8 @@ export function createSubscriptionRouter(): Hono {
   router.get('/', async (c) => {
     logger.info('收到订阅请求');
 
-    const storage = c.get('storage');
-    const sources = await storage.getSources();
-    const manualEntries = await storage.getManualProxies();
-
-    if (sources.length === 0 && manualEntries.length === 0) {
-      return c.json({ error: '没有可用的订阅源配置或手动代理' }, 500);
-    }
-
-    const nodes = await aggregateSubscriptions(sources, manualEntries, storage);
+    // 节点已统一存 D1，旧的 /subscription 也走同一份快照
+    const nodes = await loadRenderNodes(new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB));
     if (nodes.length === 0) {
       return c.json({ error: '没有可用的节点' }, 503);
     }

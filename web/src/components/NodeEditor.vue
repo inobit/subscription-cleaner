@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
-import EntityList from './EntityList.vue';
 import CopyButton from './CopyButton.vue';
-import { api, del, post, put } from '../api';
-import { askConfirm, toast } from '../notify';
+import { post, put } from '../api';
+import { toast } from '../notify';
 
-/** 表单字段：全部都是 node 对象里真实存在的字段子集，转换一律走这两组映射 */
+const props = defineProps<{
+  open: boolean;
+  nodeId: number | null;
+  node: Record<string, any> | null;
+  sourceLabel: string;
+}>();
+const emit = defineEmits<{ (e: 'close'): void; (e: 'saved'): void; (e: 'deleted'): void }>();
+
 const blank = () => ({
   name: '', type: 'vless', server: '', port: 443, udp: true,
   uuid: '', password: '', cipher: '', plugin: '', pluginOpts: '',
@@ -32,28 +38,22 @@ function consumed(type: string): string[] {
   return [...CONSUMED.common, ...(CONSUMED[type] ?? [])];
 }
 
-const items = ref<Array<{ id: number; data: any }>>([]);
 const form = reactive<Form>(blank());
 const snapshot = ref(JSON.stringify(blank()));
 /** 表单没覆盖到的字段（JSON 原文），保存时合并回 node */
 const extra = ref('{}');
+const extraSnapshot = ref('{}');
 const mode = ref<'object' | 'link'>('object');
 const link = ref('');
 const linkSnapshot = ref('');
-const editing = ref<number | null>(null);
-const open = ref(false);
 const latency = ref('');
 const testing = ref(false);
-/** 每个节点的最后一次测速结果，key 为节点 id */
-const latencies = reactive<Record<number, { text: string; className: string }>>({});
-const batchRunning = ref(false);
-const testingIds = reactive<Record<number, boolean>>({});
 const linkInput = ref<HTMLTextAreaElement | null>(null);
+const dirty = computed(() => JSON.stringify(form) !== snapshot.value
+  || extra.value !== extraSnapshot.value
+  || link.value !== linkSnapshot.value);
 
-async function load(): Promise<void> {
-  items.value = (await api<any>('/proxies/items')).items ?? [];
-}
-onMounted(load);
+
 
 /** 单条节点（对象或分享链接）→ 节点对象；解析走服务端同一套解析器 */
 async function toNode(data: any): Promise<Record<string, any>> {
@@ -196,49 +196,49 @@ function validate(node: Record<string, any>): void {
   if ((node.type === 'trojan' || node.type === 'hysteria2') && !node.password) throw new Error(`${node.type} 需要 password`);
 }
 
-const dirty = computed(() => JSON.stringify(form) !== snapshot.value
-  || JSON.stringify(extra.value) !== extraSnapshot.value
-  || link.value !== linkSnapshot.value);
-const extraSnapshot = ref('{}');
 
-async function fill(item: { id: number; data: any } | null): Promise<void> {
-  Object.assign(form, blank());
-  extra.value = '{}';
-  link.value = '';
-  if (item) {
-    try {
-      nodeToForm(await toNode(item.data));
-    } catch (e) {
-      toast.error(`解析失败：${e instanceof Error ? e.message : String(e)}`);
-    }
+/** UDP 协议（hysteria2）不监听 TCP，探测无意义，显示占位符 */
+function isUdpType(type: unknown): boolean {
+  const value = String(type).toLowerCase();
+  return value === 'hysteria2' || value === 'hy2';
+}
+
+/** 延迟颜色分级：越快越绿 */
+function latencyClass(ms: number): string {
+  if (ms < 200) return 'lat-fast';
+  if (ms < 500) return 'lat-mid';
+  if (ms < 1000) return 'lat-slow';
+  return 'lat-fail';
+}
+
+/** 连通性测试：Worker 直连 server:port，只说明可达性与握手耗时 */
+async function testNode(server: string, port: number, type?: string): Promise<{ ok: boolean; text: string; className: string }> {
+  if (isUdpType(type)) return { ok: false, text: '-', className: 'lat-na' };
+  try {
+    const res = await post<any>('/latency', { server, port });
+    return res.ok
+      ? { ok: true, text: `${res.ms} ms`, className: latencyClass(Number(res.ms)) }
+      : { ok: false, text: '不通', className: 'lat-fail' };
+  } catch {
+    return { ok: false, text: '不通', className: 'lat-fail' };
   }
-  snapshot.value = JSON.stringify(form);
-  extraSnapshot.value = extra.value;
-  linkSnapshot.value = link.value;
 }
 
-async function create(): Promise<void> {
-  editing.value = null;
-  latency.value = '';
-  mode.value = 'object';
-  await fill(null);
-  open.value = true;
+async function testCurrent(): Promise<void> {
+  if (!form.server) { toast.warn('先填写 server'); return; }
+  testing.value = true;
+  latency.value = '测速中…';
+  try {
+    const res = await testNode(form.server, Number(form.port), form.type);
+    latency.value = res.text;
+    const ms = Number.parseInt(res.text, 10);
+    if (editingId.value) await put(`/nodes/${editingId.value}/test`, { ms: Number.isFinite(ms) ? ms : null, ok: Number.isFinite(ms) }).catch(() => undefined);
+  } finally {
+    testing.value = false;
+  }
 }
 
-async function select(entryKey: string): Promise<void> {
-  const id = Number(entryKey);
-  const item = items.value.find((x) => x.id === id);
-  if (!item) return;
-  editing.value = id;
-  latency.value = '';
-  mode.value = 'object';
-  await fill(item);
-  open.value = true;
-}
-
-function close(): void { open.value = false; editing.value = null; }
-
-/** 切到链接视图：用服务端发射器生成链接（表达不了就留在表单，避免生成残缺链接） */
+/** 切到链接视图：用服务端发射器生成链接（表达不了就留在表单） */
 async function switchToLink(): Promise<void> {
   if (mode.value === 'link') return;
   try {
@@ -270,148 +270,58 @@ async function switchToForm(): Promise<void> {
   }
 }
 
+const editingId = ref<number | null>(null);
+const sourceLabel = ref('');
+
+watch(() => props.open, (open) => {
+  if (!open) return;
+  editingId.value = props.nodeId;
+  sourceLabel.value = props.sourceLabel;
+  latency.value = '';
+  mode.value = 'object';
+  const data = props.node ? JSON.parse(JSON.stringify(props.node)) : null;
+  Object.assign(form, blank());
+  extra.value = '{}';
+  link.value = '';
+  if (data) {
+    try {
+      nodeToForm(data);
+    } catch (e) {
+      toast.error(`解析失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  snapshot.value = JSON.stringify(form);
+  extraSnapshot.value = extra.value;
+  linkSnapshot.value = link.value;
+}, { immediate: true });
+
 async function save(): Promise<void> {
   try {
     const node = mode.value === 'link' ? await toNode(link.value) : formToNode();
     validate(node);
-    if (editing.value) await put(`/proxies/${editing.value}`, node);
-    else await post('/proxies', node);
-    toast.info(editing.value ? '节点已更新' : '节点已新增');
-    close();
-    await load();
-  } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
-}
-
-async function remove(): Promise<void> {
-  if (!editing.value || !await askConfirm(`删除节点 #${editing.value}？`)) return;
-  try {
-    await del(`/proxies/${editing.value}`);
-    toast.info('节点已删除');
-    close(); await load();
-  } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
-}
-
-/** UDP 协议（hysteria2）不监听 TCP，探测无意义，显示占位符 */
-function isUdpType(type: unknown): boolean {
-  return String(type).toLowerCase() === 'hysteria2' || String(type).toLowerCase() === 'hy2';
-}
-
-/** 延迟颜色分级：越快越绿 */
-function latencyClass(ms: number): string {
-  if (ms < 200) return 'lat-fast';
-  if (ms < 500) return 'lat-mid';
-  if (ms < 1000) return 'lat-slow';
-  return 'lat-fail';
-}
-
-/** 节点测速：Worker 直连 server:port，只说明连通性与握手耗时 */
-async function testNode(server: string, port: number, type?: string): Promise<{ ok: boolean; text: string; className: string }> {
-  if (isUdpType(type)) return { ok: false, text: '-', className: 'lat-na' };
-  try {
-    const res = await post<any>('/latency', { server, port });
-    return res.ok
-      ? { ok: true, text: `${res.ms} ms`, className: latencyClass(Number(res.ms)) }
-      : { ok: false, text: '不通', className: 'lat-fail' };
-  } catch {
-    return { ok: false, text: '不通', className: 'lat-fail' };
-  }
-}
-
-async function testCurrent(): Promise<void> {
-  if (!form.server) { toast.warn('先填写 server'); return; }
-  testing.value = true;
-  latency.value = '测速中…';
-  try {
-    const res = await testNode(form.server, Number(form.port), form.type);
-    latency.value = res.text;
-  } finally {
-    testing.value = false;
-  }
-}
-
-async function testOne(id: number): Promise<void> {
-  const item = items.value.find((x) => x.id === id);
-  if (!item) return;
-  testingIds[id] = true;
-  try {
-    const node = await toNode(item.data);
-    const res = await testNode(String(node.server ?? ''), Number(node.port ?? 0), node.type);
-    latencies[id] = { text: res.text, className: res.className };
-  } catch {
-    latencies[id] = { text: '解析失败', className: 'lat-fail' };
-  } finally {
-    testingIds[id] = false;
-  }
-}
-
-/** 批量测速：并发 4，逐个把结果写回列表 */
-async function testAll(): Promise<void> {
-  if (batchRunning.value || !items.value.length) return;
-  batchRunning.value = true;
-  const queue = [...items.value];
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const item = queue.shift();
-      if (!item) return;
-      testingIds[item.id] = true;
-      try {
-        const node = await toNode(item.data);
-        const res = await testNode(String(node.server ?? ''), Number(node.port ?? 0), node.type);
-        latencies[item.id] = { text: res.text, className: res.className };
-      } catch {
-        latencies[item.id] = { text: '解析失败', className: 'lat-fail' };
-      } finally {
-        testingIds[item.id] = false;
+    if (editingId.value) {
+      await put(`/nodes/${editingId.value}`, { data: node });
+      if (latency.value && !latency.value.includes('中')) {
+        const ms = Number.parseInt(latency.value, 10);
+        await put(`/nodes/${editingId.value}/test`, { ms: Number.isFinite(ms) ? ms : null, ok: Number.isFinite(ms) });
       }
+    } else {
+      await post('/nodes', node);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, items.value.length) }, worker));
-  batchRunning.value = false;
-  toast.info('批量测速完成');
+    toast.info(editingId.value ? '节点已更新' : '节点已新增');
+    emit('saved');
+    emit('close');
+  } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
 }
-
-/** 列表摘要：类型 + server:port，不再贴整条链接 */
-function nodeSummary(data: any): string {
-  if (typeof data === 'string') {
-    try {
-      const url = new URL(data);
-      const proto = url.protocol.replace(':', '');
-      return `${(proto === 'hy2' ? 'hysteria2' : proto).toUpperCase()} · ${url.hostname}:${url.port || '443'}`;
-    } catch { return '分享链接'; }
-  }
-  return `${String(data?.type ?? '').toUpperCase()} · ${data?.server ?? ''}:${data?.port ?? ''}`;
-}
-const list = computed(() => items.value.map((item) => {
-  const data = item.data;
-  const name = typeof data === 'string'
-    ? (() => { try { return decodeURIComponent(new URL(data).hash.slice(1)) || '(未命名)'; } catch { return '(未命名)'; } })()
-    : (data?.name ?? '(未命名)');
-  return { key: String(item.id), title: name, summary: nodeSummary(data), latency: latencies[item.id] };
-}));
 </script>
-
 <template>
-  <EntityList title="手动节点" :items="list" :selected="editing ? String(editing) : null" create-label="新增节点" @select="select" @create="create">
-    <template #header-extra>
-      <button :disabled="batchRunning || !items.length" class="with-icon" title="并发测试所有节点" @click="testAll">
-        <span v-if="batchRunning" class="spinner" aria-hidden="true" />{{ batchRunning ? '测速中…' : '测速' }}
-      </button>
-    </template>
-    <template #row-extra="{ entry }">
-      <button
-        class="icon" :class="{ spinning: testingIds[Number(entry.key)] }"
-        :disabled="testingIds[Number(entry.key)]"
-        title="测试该节点（Worker 直连 server:port，只反映连通性与握手延迟）"
-        @click.stop="testOne(Number(entry.key))"
-      >⚡</button>
-    </template>
-  </EntityList>
-
   <EntityDrawer
-    :open="open" :title="editing ? `编辑节点 #${editing}` : '新增节点'"
-    :dirty="dirty" :delete-label="editing ? '节点' : ''" @close="close" @delete="remove" @save="save"
+    :open="open" :title="editingId ? `编辑节点 #${editingId}` : '新增节点'"
+    :dirty="dirty" :delete-label="editingId ? '节点' : ''"
+    @close="emit('close')" @delete="emit('deleted')" @save="save"
   >
     <template #header-actions>
+      <span v-if="sourceLabel" class="badge" :title="`来自节点源：${sourceLabel}`">{{ sourceLabel }}</span>
       <button
         class="with-icon" :disabled="testing"
         title="该测试由 Worker 直连节点端口，只反映连通性与握手延迟，不等于代理转发速度。"

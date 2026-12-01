@@ -8,12 +8,11 @@ import { affectedByChange, changedKeys, computeImpact, lightValidate } from '../
 import { feasibilityMap, targetFeasible } from '../core/meta/rule-sources.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
-import { aggregateSubscriptions } from '../services/subscription-worker.ts';
+import { loadRenderNodes, syncAllSources, syncSource } from '../services/node-sync.ts';
 import { parseProxyUri } from '../core/parser/uri.ts';
 import { toShareLink } from '../core/render/share-link.ts';
 import { nodesToYaml } from '../core/render/node-yaml.ts';
-import { parseClash } from '../core/parser/clash.ts';
-import { decodeBase64 } from '../core/parser/base64.ts';
+import { parseSubscriptionContent } from '../core/parser/auto.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
 import type { Meta, ProfileMeta, RuleSetMeta, Target } from '../core/meta/types.ts';
@@ -128,8 +127,9 @@ export function createAdminRouter(): Hono {
   });
 
   const store = (c: any): D1ConfigStore => new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+  // 节点源不再要求指定协议：内容按 Clash YAML / 分享链接 / base64 自动识别
   const validSource = (s: any): boolean =>
-    Boolean(s && typeof s.tag === 'string' && s.tag && typeof s.url === 'string' && s.url && typeof s.protocol === 'string');
+    Boolean(s && typeof s.tag === 'string' && s.tag && typeof s.url === 'string' && s.url);
   const validProxy = (p: any): boolean =>
     typeof p === 'string'
       ? /^(vless|hysteria2|hy2|trojan|ss):\/\//i.test(p.trim())
@@ -138,14 +138,14 @@ export function createAdminRouter(): Hono {
   admin.get('/sources', async (c) => c.json({ sources: await store(c).getSources() }));
   admin.post('/sources', async (c) => {
     const source = await c.req.json().catch(() => null) as any;
-    if (!validSource(source)) return c.json({ error: '订阅源需要 tag / url / protocol' }, 400);
+    if (!validSource(source)) return c.json({ error: '节点源需要 tag / url' }, 400);
     await store(c).addSource(source);
     return c.json({ ok: true }, 201);
   });
   admin.put('/sources/:tag', async (c) => {
     const tag = decodeURIComponent(c.req.param('tag'));
     const source = await c.req.json().catch(() => null) as any;
-    if (!validSource(source)) return c.json({ error: '订阅源需要 tag / url / protocol' }, 400);
+    if (!validSource(source)) return c.json({ error: '节点源需要 tag / url' }, 400);
     if (!(await store(c).updateSource(tag, source))) return c.json({ error: `订阅源不存在: ${tag}` }, 404);
     return c.json({ ok: true });
   });
@@ -158,6 +158,69 @@ export function createAdminRouter(): Hono {
     const body = await c.req.json() as { sources: Parameters<D1ConfigStore['saveSources']>[0] };
     await store(c).saveSources(body.sources ?? []);
     return c.json({ ok: true });
+  });
+
+  /** 统一节点清单：手动节点 + 节点源节点，附带来源与最近测速结果 */
+  admin.get('/nodes', async (c) => {
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const nodes = await store.listNodes();
+    const sources = await store.getSources();
+    const syncStatus: Record<string, unknown> = {};
+    for (const source of sources) {
+      const raw = await store.getSetting(`sync:${source.tag}`);
+      if (raw) {
+        try { syncStatus[source.tag] = JSON.parse(raw); } catch { /* 忽略损坏的状态 */ }
+      }
+    }
+    return c.json({ nodes, sources, syncStatus });
+  });
+
+  admin.post('/nodes', async (c) => {
+    const data = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!data || !data.name || !data.type || !data.server || !data.port) {
+      return c.json({ error: '节点需要 name / type / server / port' }, 400);
+    }
+    const id = await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).addNode(data);
+    return c.json({ ok: true, id }, 201);
+  });
+
+  admin.put('/nodes/:id', async (c) => {
+    const id = Number(c.req.param('id'));
+    const body = await c.req.json().catch(() => ({})) as { data?: Record<string, unknown>; enabled?: boolean };
+    if (!Number.isInteger(id)) return c.json({ error: 'id 非法' }, 400);
+    const ok = await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).updateNode(id, body);
+    if (!ok) return c.json({ error: `节点不存在: ${id}` }, 404);
+    return c.json({ ok: true });
+  });
+
+  admin.delete('/nodes/:id', async (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id)) return c.json({ error: 'id 非法' }, 400);
+    const ok = await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).deleteNode(id);
+    if (!ok) return c.json({ error: `节点不存在: ${id}` }, 404);
+    return c.json({ ok: true });
+  });
+
+  /** 记录一次连通性测试结果，列表里展示“上次测速” */
+  admin.put('/nodes/:id/test', async (c) => {
+    const id = Number(c.req.param('id'));
+    const body = await c.req.json().catch(() => ({})) as { ms?: number | null; ok?: boolean };
+    if (!Number.isInteger(id)) return c.json({ error: 'id 非法' }, 400);
+    await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB)
+      .recordNodeTest(id, body.ms === undefined || body.ms === null ? null : Number(body.ms), Boolean(body.ok));
+    return c.json({ ok: true });
+  });
+
+  /** 同步全部节点源；`?tag=` 只同步一个 */
+  admin.post('/nodes/sync', async (c) => {
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const tag = c.req.query('tag');
+    if (tag) {
+      const source = (await store.getSources()).find((s) => s.tag === tag);
+      if (!source) return c.json({ error: `节点源不存在: ${tag}` }, 404);
+      return c.json({ results: [await syncSource(store, source)] });
+    }
+    return c.json({ results: await syncAllSources(store) });
   });
 
   admin.get('/proxies', async (c) => c.json({ proxies: await store(c).getProxies() }));
@@ -234,28 +297,9 @@ export function createAdminRouter(): Hono {
       return c.json({ ok: false, status, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) }, 502);
     }
 
-    const body = text.trim();
-    const nodes: Array<Record<string, unknown>> = [];
-    let detected = 'unknown';
-
-    const looksLikeYaml = /(^|\n)\s*proxies\s*:/.test(body);
-    if (looksLikeYaml) {
-      const parsed = parseClash(body);
-      if (parsed.success) { nodes.push(...parsed.nodes); detected = 'clash-yaml'; }
-    } else {
-      for (const candidate of [{ content: body, name: 'text' }, { content: decodeBase64(body), name: 'base64' }]) {
-        const content = String(candidate.content ?? '').trim();
-        if (!content || !/^(vless|vmess|trojan|ss|hysteria2|hy2|ssr):\/\//im.test(content)) continue;
-        detected = candidate.name === 'base64' ? 'base64-uri-list' : 'uri-list';
-        for (const line of content.split(/\r?\n/)) {
-          const uri = line.trim();
-          if (!uri) continue;
-          const node = parseProxyUri(uri);
-          if (node) nodes.push(node as unknown as Record<string, unknown>);
-        }
-        break;
-      }
-    }
+    const parsed = parseSubscriptionContent(text);
+    const nodes = parsed.nodes as unknown as Array<Record<string, unknown>>;
+    const detected = parsed.detected;
 
     return c.json({
       ok: status >= 200 && status < 300,
@@ -354,9 +398,9 @@ export function createAdminRouter(): Hono {
   });
 
   /** 配置规则策略下拉用的轻量节点名清单，避免让用户在 UI 手输节点名 */
-  admin.get('/nodes', async (c) => {
+  admin.get('/node-names', async (c) => {
     const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
-    const nodes = await aggregateSubscriptions(await store.getSources(), await store.getProxies(), c.get('storage'));
+    const nodes = await loadRenderNodes(store);
     const target = c.req.query('target');
     // Loon 发射器只支持 vless / hysteria2；mihomo 支持全部解析出的节点
     const visible = target === 'loon'
@@ -373,8 +417,7 @@ export function createAdminRouter(): Hono {
     const scope = String(body.scope ?? 'config');
 
     if (scope === 'filter' && meta) {
-      const cache = c.get('storage');
-      const nodes = await aggregateSubscriptions(await store.getSources(), await store.getProxies(), cache);
+      const nodes = await loadRenderNodes(store);
       const names = expandFilter(body.include, body.exclude, nodes);
       return c.json({ total: nodes.length, matched: names.length, names, error: null });
     }
@@ -392,7 +435,7 @@ export function createAdminRouter(): Hono {
     if (scope === 'config' && meta) {
       const profile = (body.profile ?? meta.profiles.find((p: ProfileMeta) => p.target === (body.target ?? 'mihomo'))) as ProfileMeta | undefined;
       if (!profile) return c.json({ error: '没有可预览的配置' }, 404);
-      const nodes = await aggregateSubscriptions(await store.getSources(), await store.getProxies(), c.get('storage'));
+      const nodes = await loadRenderNodes(store);
       const token = String(body.token ?? '<your api token>') || '<your api token>';
       const options = { nodes, meta, profile, rulesBaseUrl: publicOrigin(c), token };
       const result = profile.target === 'mihomo' ? renderMihomo(options) : renderLoon(options);

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { readAuthMiddleware } from '../middleware/read-auth.ts';
 import { D1ConfigStore } from '../storage/d1-config.ts';
-import { aggregateSubscriptions } from '../services/subscription-worker';
+import { loadRenderNodes } from '../services/node-sync.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
 import { validateProfileForTarget } from '../core/meta/profile-check.ts';
@@ -21,10 +21,7 @@ export function createConfigRouter(): Hono {
     if (!meta) return { error: '尚未初始化 config:meta' as const };
     const profile = meta.profiles.find((p: ProfileMeta) => p.target === target);
     if (!profile) return { error: `没有 target=${target} 的配置` as const };
-    const cache = c.get('storage');
-    const sources = await store.getSources();
-    const manual = await store.getProxies();
-    const nodes = await aggregateSubscriptions(sources, manual, cache);
+    const nodes = await loadRenderNodes(store);
     const fullCheck = validateProfileForTarget(meta, profile as ProfileMeta);
     return {
       meta,

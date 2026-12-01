@@ -121,10 +121,6 @@ async function remove(): Promise<void> {
     <label v-if="isRulesetType">规则集<select v-model="form.value" class="mono"><option value=""></option><option v-for="o in rulesetOptions" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>
     <label v-else>内容（域名 / CIDR）<input v-model="form.value" class="mono" /></label>
     <label>默认策略（组 / 内置策略，可留空表示无默认策略）<select v-model="form.defaultPolicy" :class="{ 'bad-field': hasIssue(impact, 'rule', editing, 'defaultPolicy') || (!!form.defaultPolicy && !defaultPolicyOptions.some((p) => p.value === form.defaultPolicy)) }"><option value=""></option><option v-for="p in defaultPolicyOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label>
-    <label class="check">
-      <input type="checkbox" v-model="form.noResolve" /> 默认启用 no-resolve（IP 类目标不解析域名）
-    </label>
-    <p class="note">标准规则在配置中只被引用；引用后其依赖的组与规则集会自动进入配置。</p>
-    <p class="note">no-resolve 会写入所有引用该标准规则的配置规则行；配置里仍可单独关闭或打开。</p>
+    <label class="check"><input type="checkbox" v-model="form.noResolve" /> no-resolve</label>
   </EntityDrawer>
 </template>

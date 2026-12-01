@@ -243,6 +243,18 @@ button .spinner {
 @keyframes spin { to { transform: rotate(360deg); } }
 button.spinning { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
+.node-groups { display: flex; flex-direction: column; gap: 18px; }
+.group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.group-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.group-actions { display: flex; align-items: center; gap: 8px; }
+.group-actions .spinner { margin-right: 4px; }
+.node-rows { display: flex; flex-direction: column; gap: 6px; }
+.node-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.node-row:hover { background: var(--btn-bg); }
+.node-row.disabled { opacity: .55; }
+.node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-sub { font-size: 12px; color: var(--muted); }
 .preview-block { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .preview-block .result { max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .entity-row .note { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-word; }

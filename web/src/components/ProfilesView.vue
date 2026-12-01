@@ -48,7 +48,7 @@ function close(): void { expanded.value = null; }
 function saved(): void { expanded.value = null; }
 
 onMounted(async () => {
-  try { nodeNames.value = (await api<any>('/nodes')).names ?? []; } catch { nodeNames.value = []; }
+  try { nodeNames.value = (await api<any>('/node-names')).names ?? []; } catch { nodeNames.value = []; }
 });
 </script>
 

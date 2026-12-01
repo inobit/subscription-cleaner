@@ -57,6 +57,12 @@ export interface ParseResult {
   error?: string;
 }
 
+/** 订阅内容自动识别后的结果 */
+export interface ParsedSubscription extends ParseResult {
+  /** 识别到的内容形态：clash-yaml / uri-list / base64-uri-list / unknown / empty */
+  detected: string;
+}
+
 /**
  * 手动代理条目
  * 可以是现成的节点对象，也可以是分享链接字符串（如 vless://...），聚合时统一解析为节点对象

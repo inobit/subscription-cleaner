@@ -1,6 +1,38 @@
 import type { Meta, ProfileMeta, RuleSetMeta, GroupMeta } from '../core/meta/types.ts';
 import type { ManualProxyEntry, SubscriptionSource } from '../core/types.ts';
 
+/** nodes 表的一行（测试结果单独存，便于列表直接展示） */
+interface NodeRow {
+  id: number;
+  source_tag: string;
+  fingerprint: string | null;
+  data: string;
+  enabled: number;
+  last_test_ms: number | null;
+  last_test_at: string | null;
+  last_test_ok: number | null;
+}
+
+export interface StoredNode {
+  id: number;
+  sourceTag: string;
+  fingerprint: string | null;
+  data: Record<string, unknown>;
+  enabled: boolean;
+  lastTest: { ms: number | null; at: string | null; ok: boolean } | null;
+}
+
+function toStoredNode(row: NodeRow): StoredNode {
+  return {
+    id: row.id,
+    sourceTag: row.source_tag,
+    fingerprint: row.fingerprint,
+    data: JSON.parse(row.data) as Record<string, unknown>,
+    enabled: row.enabled === 1,
+    lastTest: row.last_test_at ? { ms: row.last_test_ms, at: row.last_test_at, ok: row.last_test_ok === 1 } : null,
+  };
+}
+
 /** D1 中的配置主存储：元数据、订阅源、手动节点、API token、发布指针与审计（D14） */
 export class D1ConfigStore {
   constructor(private db: D1Database) {}
@@ -141,6 +173,86 @@ export class D1ConfigStore {
   async getRelease(target: string): Promise<string | null> {
     const row = await this.db.prepare('SELECT rendered FROM releases WHERE target = ?').bind(target).first<{ rendered: string }>();
     return row?.rendered ?? null;
+  }
+
+  async listNodes(): Promise<StoredNode[]> {
+    const rows = await this.db
+      .prepare('SELECT id, source_tag, fingerprint, data, enabled, last_test_ms, last_test_at, last_test_ok FROM nodes ORDER BY id')
+      .all<NodeRow>();
+    return rows.results.map(toStoredNode);
+  }
+
+  async addNode(data: Record<string, unknown>, sourceTag = '', fingerprint: string | null = null): Promise<number> {
+    const result = await this.db
+      .prepare('INSERT INTO nodes (source_tag, fingerprint, data, enabled, updated_at) VALUES (?, ?, ?, 1, ?)')
+      .bind(sourceTag, fingerprint, JSON.stringify(data), new Date().toISOString())
+      .run();
+    return Number(result.meta.last_row_id);
+  }
+
+  async updateNode(id: number, patch: { data?: Record<string, unknown>; enabled?: boolean }): Promise<boolean> {
+    const row = await this.db.prepare('SELECT data, enabled FROM nodes WHERE id = ?').bind(id).first<{ data: string; enabled: number }>();
+    if (!row) return false;
+    const data = patch.data ? JSON.stringify(patch.data) : row.data;
+    const enabled = patch.enabled === undefined ? row.enabled : (patch.enabled ? 1 : 0);
+    await this.db
+      .prepare('UPDATE nodes SET data = ?, enabled = ?, updated_at = ? WHERE id = ?')
+      .bind(data, enabled, new Date().toISOString(), id)
+      .run();
+    return true;
+  }
+
+  async recordNodeTest(id: number, ms: number | null, ok: boolean): Promise<void> {
+    await this.db
+      .prepare('UPDATE nodes SET last_test_ms = ?, last_test_ok = ?, last_test_at = ? WHERE id = ?')
+      .bind(ms, ok ? 1 : 0, new Date().toISOString(), id)
+      .run();
+  }
+
+  async deleteNode(id: number): Promise<boolean> {
+    const result = await this.db.prepare('DELETE FROM nodes WHERE id = ?').bind(id).run();
+    return Number(result.meta.changes ?? 0) > 0;
+  }
+
+  /** 同步一个节点源：按 fingerprint 新增/合并，源里已消失的自动删除 */
+  async syncSourceNodes(
+    sourceTag: string,
+    incoming: Array<{ fingerprint: string; data: Record<string, unknown> }>
+  ): Promise<{ added: number; updated: number; removed: number }> {
+    const rows = await this.db
+      .prepare('SELECT id, fingerprint, data FROM nodes WHERE source_tag = ?')
+      .bind(sourceTag)
+      .all<{ id: number; fingerprint: string | null; data: string }>();
+    const existing = new Map(rows.results.filter((r) => r.fingerprint).map((r) => [r.fingerprint as string, r]));
+
+    let added = 0;
+    let updated = 0;
+    const now = new Date().toISOString();
+    for (const item of incoming) {
+      const prev = existing.get(item.fingerprint);
+      if (prev) {
+        // 上游同名字段覆盖，用户额外加的字段保留
+        const merged = { ...(JSON.parse(prev.data) as Record<string, unknown>), ...item.data };
+        await this.db.prepare('UPDATE nodes SET data = ?, updated_at = ? WHERE id = ?')
+          .bind(JSON.stringify(merged), now, prev.id).run();
+        existing.delete(item.fingerprint);
+        updated += 1;
+      } else {
+        await this.db
+          .prepare('INSERT INTO nodes (source_tag, fingerprint, data, enabled, updated_at) VALUES (?, ?, ?, 1, ?)')
+          .bind(sourceTag, item.fingerprint, JSON.stringify(item.data), now)
+          .run();
+        added += 1;
+      }
+    }
+
+    // 剩下的是源里已经消失的节点，直接删掉
+    let removed = 0;
+    for (const stale of existing.values()) {
+      await this.db.prepare('DELETE FROM nodes WHERE id = ?').bind(stale.id).run();
+      removed += 1;
+    }
+    return { added, updated, removed };
   }
 
   async getSetting(key: string): Promise<string | null> {

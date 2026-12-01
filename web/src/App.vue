@@ -6,8 +6,7 @@ import { statusOf, type ImpactMap } from './impact';
 import GroupsView from './components/GroupsView.vue';
 import RulesetsView from './components/RulesetsView.vue';
 import ProfilesView from './components/ProfilesView.vue';
-import SourcesView from './components/SourcesView.vue';
-import ProxiesView from './components/ProxiesView.vue';
+import NodesView from './components/NodesView.vue';
 import LinkTokenInput from './components/LinkTokenInput.vue';
 import { currentLinkToken, linkToken, TOKEN_PLACEHOLDER } from './token-store';
 import RulesView from './components/RulesView.vue';
@@ -20,7 +19,7 @@ import CopyButton from './components/CopyButton.vue';
 
 const icons: Record<string, string> = {
   overview: '▦', groups: '◈', rulesets: '▤', rules: '≡',
-  profiles: '▣', sources: '🔗', proxies: '⬡', settings: '⚙',
+  profiles: '▣', proxies: '⬡', settings: '⚙',
 };
 
 const tabs = [
@@ -29,7 +28,6 @@ const tabs = [
   { key: 'rulesets', label: '规则集' },
   { key: 'rules', label: '标准规则' },
   { key: 'proxies', label: '节点' },
-  { key: 'sources', label: '订阅源' },
   { key: 'profiles', label: '配置' },
   { key: 'settings', label: '设置' },
 ] as const;
@@ -229,8 +227,7 @@ function showPreview(payload: { text: string; title: string; filename: string })
       <RulesetsView v-else-if="tab === 'rulesets'" :meta="meta" :save="saveMeta" :impact="impact" />
       <RulesView v-else-if="tab === 'rules'" :meta="meta" :save="saveMeta" :impact="impact" />
       <ProfilesView v-else-if="tab === 'profiles'" ref="profilesRef" :meta="meta" :save="saveMeta" :impact="impact" :token="readToken" @preview="showPreview" />
-      <SourcesView v-else-if="tab === 'sources'" />
-      <ProxiesView v-else-if="tab === 'proxies'" />
+      <NodesView v-else-if="tab === 'proxies'" />
       <SettingsView v-else-if="tab === 'settings'" />
     </main>
 

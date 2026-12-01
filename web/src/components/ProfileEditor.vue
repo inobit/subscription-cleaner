@@ -129,7 +129,7 @@ function initialize(profile: any | null): void {
 }
 
 async function loadNodes(): Promise<void> {
-  try { nodeNames.value = (await api<any>(`/nodes?target=${form.value.target}`)).names ?? []; }
+  try { nodeNames.value = (await api<any>(`/node-names?target=${form.value.target}`)).names ?? []; }
   catch { nodeNames.value = []; }
 }
 onMounted(() => { initialize(props.profile); void loadNodes(); });
