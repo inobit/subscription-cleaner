@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { askConfirm } from '../notify';
 import { uniqueReasons } from '../impact';
 
@@ -19,6 +19,14 @@ const emit = defineEmits<{
   (e: 'preview'): void;
   (e: 'save'): void;
 }>();
+
+const maskPressed = ref(false);
+/** 只有在遮罩上按下并在遮罩上松开才关闭，避免拖动选中文本时误关 */
+function onMaskDown(event: MouseEvent): void { maskPressed.value = event.target === event.currentTarget; }
+function onMaskClick(event: MouseEvent): void {
+  if (event.target === event.currentTarget && maskPressed.value) requestClose();
+  maskPressed.value = false;
+}
 
 async function requestClose(): Promise<void> {
   if (props.dirty && !await askConfirm('有未保存的修改，确定关闭吗？')) return;
@@ -41,7 +49,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="drawer-mask" @click.self="requestClose">
+    <div v-if="open" class="drawer-mask" @mousedown="onMaskDown" @click="onMaskClick">
       <section class="drawer" role="dialog" aria-modal="true" :aria-label="title">
         <header class="drawer-head">
           <h2>{{ title }}</h2>

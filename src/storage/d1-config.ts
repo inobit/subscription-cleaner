@@ -143,6 +143,18 @@ export class D1ConfigStore {
     return row?.rendered ?? null;
   }
 
+  async getSetting(key: string): Promise<string | null> {
+    const row = await this.db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>();
+    return row?.value ?? null;
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    await this.db
+      .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .bind(key, value)
+      .run();
+  }
+
   async audit(actor: string, action: string, target: string, summary = ''): Promise<void> {
     await this.db
       .prepare('INSERT INTO audit (actor, action, target, at, summary) VALUES (?, ?, ?, ?, ?)')

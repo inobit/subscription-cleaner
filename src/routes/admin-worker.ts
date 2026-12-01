@@ -186,6 +186,75 @@ export function createAdminRouter(): Hono {
   });
   admin.get('/tokens', listApiTokens);
 
+  /** 全局设置：目前只有测速用的测试地址 */
+  const DEFAULT_TEST_URL = 'http://www.gstatic.com/generate_204';
+  admin.get('/settings', async (c) => {
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const testUrl = (await store.getSetting('testUrl')) ?? DEFAULT_TEST_URL;
+    return c.json({ testUrl });
+  });
+  admin.put('/settings', async (c) => {
+    const body = await c.req.json().catch(() => ({})) as { testUrl?: string };
+    const testUrl = String(body.testUrl ?? '').trim();
+    if (!/^https?:\/\//i.test(testUrl)) return c.json({ error: '测试地址必须是 http(s) URL' }, 400);
+    await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).setSetting('testUrl', testUrl);
+    return c.json({ ok: true, testUrl });
+  });
+
+  /** 订阅源预览 + 测速：拉一次上游，返回耗时、节点数与内容片段 */
+  admin.get('/sources/:tag/preview', async (c) => {
+    const env = c.env as WorkerEnv;
+    const store = new D1ConfigStore(env.CONFIG_DB);
+    const tag = decodeURIComponent(c.req.param('tag'));
+    const source = (await store.getSources()).find((s) => s.tag === tag);
+    if (!source) return c.json({ error: `订阅源不存在: ${tag}` }, 404);
+    const started = Date.now();
+    try {
+      const res = await fetch(source.url, { headers: { 'User-Agent': 'clash-verge/1.0', Accept: '*/*' } });
+      const text = await res.text();
+      const ms = Date.now() - started;
+      const { getParser } = await import('../services/shared.ts');
+      const parser = getParser(source.protocol);
+      const parsed = parser ? parser(text) : { success: false, nodes: [] as unknown[] };
+      return c.json({
+        ok: res.ok,
+        status: res.status,
+        ms,
+        bytes: text.length,
+        nodeCount: parsed.success ? parsed.nodes.length : 0,
+        sampleNames: (parsed.success ? parsed.nodes : []).slice(0, 8).map((n: any) => String(n.name ?? '')),
+        raw: text.slice(0, 2000),
+      });
+    } catch (error) {
+      return c.json({ ok: false, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) }, 502);
+    }
+  });
+
+  /** 节点连通性测试：Worker 不能走代理，只能测 server:port 的 TCP/HTTP 可达性与耗时 */
+  admin.post('/latency', async (c) => {
+    const body = await c.req.json().catch(() => ({})) as { server?: string; port?: number };
+    const server = String(body.server ?? '').trim();
+    const port = Number(body.port);
+    if (!server || !Number.isInteger(port)) return c.json({ error: '缺少 server / port' }, 400);
+    const schemes = port === 443 ? ['https', 'http'] : ['http', 'https'];
+    let lastError = '';
+    for (const scheme of schemes) {
+      const started = Date.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        await fetch(`${scheme}://${server}:${port}/`, { method: 'GET', signal: controller.signal, redirect: 'manual' });
+        clearTimeout(timer);
+        return c.json({ ok: true, ms: Date.now() - started, scheme });
+      } catch (error) {
+        clearTimeout(timer);
+        lastError = error instanceof Error ? error.message : String(error);
+      }
+    }
+    return c.json({ ok: false, error: lastError || '连接失败' }, 502);
+  });
+
+
   /** 规则集取源记录：按 slug × 目标格式返回 { last, history } */
   admin.get('/rulesets/provenance', async (c) => {
     const env = c.env as WorkerEnv;

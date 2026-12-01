@@ -19,25 +19,47 @@ const link = ref('');
 const linkSnapshot = ref('');
 const editing = ref<number | null>(null);
 const open = ref(false);
+const linkInput = ref<HTMLTextAreaElement | null>(null);
+/** 切到链接视图时直接聚焦并全选，方便整体替换 */
+function selectAllLink(): void { linkInput.value?.select(); }
 
 async function load(): Promise<void> {
   items.value = (await api<any>('/proxies/items')).items ?? [];
 }
 onMounted(load);
 
-function label(data: any): string {
-  return typeof data === 'string' ? data.slice(0, 80) : `${data?.name ?? '未命名'} · ${data?.type ?? ''} · ${data?.server ?? ''}`;
+/** 链接解析出关键字段用于列表展示（不在列表里贴整条链接） */
+function linkSummary(link: string): string {
+  try {
+    const url = new URL(link);
+    const proto = url.protocol.replace(':', '');
+    const type = (proto === 'hy2' ? 'hysteria2' : proto).toUpperCase();
+    return `${type} · ${url.hostname}:${url.port || '443'}`;
+  } catch {
+    return '分享链接';
+  }
 }
-const list = computed(() => items.value.map((item) => ({
-  key: String(item.id), title: `#${item.id} ${label(item.data)}`, summary: typeof item.data === 'string' ? '分享链接' : `${item.data?.type ?? ''} 节点对象`,
-})));
+function nodeSummary(data: any): string {
+  if (typeof data === 'string') return linkSummary(data);
+  const type = String(data?.type ?? '').toUpperCase();
+  return `${type} · ${data?.server ?? ''}:${data?.port ?? ''}`;
+}
+const list = computed(() => items.value.map((item) => {
+  const name = typeof item.data === 'string'
+    ? (() => { try { return decodeURIComponent(new URL(item.data).hash.slice(1)) || '(未命名)'; } catch { return '(未命名)'; } })()
+    : (item.data?.name ?? '(未命名)');
+  return { key: String(item.id), title: name, summary: nodeSummary(item.data) };
+}));
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value || link.value !== linkSnapshot.value);
 
 function fill(item: { id: number; data: any } | null): void {
   Object.assign(form, blank());
   link.value = '';
   if (item && typeof item.data === 'string') {
-    mode.value = 'link'; link.value = item.data;
+    // 链接节点也先解析成表单展示，链接视图保留原文
+    link.value = item.data;
+    applyLinkToForm(item.data);
+    mode.value = 'object';
   } else {
     mode.value = 'object';
     const d = item?.data ?? {};
@@ -79,6 +101,15 @@ function shareLinkFromForm(): string {
     return `vless://${encodeURIComponent(form.uuid || '')}@${server}:${port}${params.length ? '?' + params.join('&') : ''}#${name}`;
   }
   const cred = encodeURIComponent(form.password || '');
+  if (form.type === 'hysteria2') {
+    const params: string[] = [];
+    if (form.servername) params.push(`sni=${encodeURIComponent(form.servername)}`);
+    if (form.skipCert) params.push('insecure=1');
+    if (form.ports) params.push(`mport=${encodeURIComponent(form.ports)}`);
+    if (form.up) params.push(`up=${encodeURIComponent(form.up)}`);
+    if (form.down) params.push(`down=${encodeURIComponent(form.down)}`);
+    return `hysteria2://${cred}@${server}:${port}/${params.length ? '?' + params.join('&') : ''}#${name}`;
+  }
   return `${form.type}://${cred}@${server}:${port}#${name}`;
 }
 
@@ -101,8 +132,11 @@ function applyLinkToForm(value: string): boolean {
     shortId: query.get('short-id') ?? '',
     path: query.get('path') ?? '',
     host: query.get('host') ?? '',
-    skipCert: query.get('skip-cert-verify') === 'true',
+    skipCert: query.get('skip-cert-verify') === 'true' || query.get('insecure') === '1' || query.get('insecure') === 'true',
     udp: query.get('udp') !== 'false',
+    up: query.get('up') ?? query.get('upmbps') ?? '',
+    down: query.get('down') ?? query.get('downmbps') ?? '',
+    ports: query.get('mport') ?? query.get('ports') ?? '',
   });
   Object.assign(form, next);
   return true;
@@ -152,6 +186,17 @@ function build(): any {
   return node;
 }
 
+const latency = ref('');
+async function testLatency(): Promise<void> {
+  latency.value = '测试中…';
+  try {
+    const res = await post<any>('/latency', { server: form.server, port: Number(form.port) });
+    latency.value = res.ok ? `${res.ms} ms（${res.scheme}）` : `失败：${res.error ?? '未知原因'}`;
+  } catch (e) {
+    latency.value = e instanceof Error ? e.message : String(e);
+  }
+}
+
 async function save(): Promise<void> {
   try {
     const body = build();
@@ -184,11 +229,14 @@ async function remove(): Promise<void> {
       <button :class="{ primary: mode === 'link' }" title="链接视图" @click="switchMode('link')">链接</button>
     </div>
     <template v-if="mode === 'link'">
-      <label>分享链接</label>
-      <div class="copy-line">
-        <textarea v-model="link" class="mono" rows="5" placeholder="vless://…#名称"></textarea>
+      <div class="section-head">
+        <h3>分享链接</h3>
         <CopyButton :text="link" title="复制分享链接" />
       </div>
+      <textarea
+        ref="linkInput" v-model="link" class="mono" rows="5"
+        placeholder="粘贴分享链接" @focus="selectAllLink"
+      ></textarea>
     </template>
     <template v-else>
       <div class="two">
@@ -198,6 +246,10 @@ async function remove(): Promise<void> {
       <div class="two">
         <label>server<input v-model="form.server" class="mono" /></label>
         <label>port<input v-model.number="form.port" type="number" /></label>
+      </div>
+      <div class="inline-actions">
+        <button title="测试 server:port 的连通性与耗时" @click="testLatency">测速</button>
+        <span v-if="latency" class="note mono">{{ latency }}</span>
       </div>
       <div class="two" v-if="form.type === 'vless'">
         <label>uuid<input v-model="form.uuid" class="mono" /></label>

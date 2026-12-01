@@ -59,6 +59,23 @@ async function removeTag(tag: string): Promise<void> {
   await remove();
 }
 
+const preview = ref<any>(null);
+const previewing = ref(false);
+
+/** 拉一次上游，看返回内容与耗时（同时充当订阅源测速） */
+async function runPreview(): Promise<void> {
+  if (!editing.value) return;
+  previewing.value = true;
+  preview.value = null;
+  try {
+    preview.value = await api<any>(`/sources/${encodeURIComponent(editing.value)}/preview`);
+  } catch (e) {
+    preview.value = { ok: false, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    previewing.value = false;
+  }
+}
+
 async function remove(): Promise<void> {
   if (!editing.value || !await askConfirm(`删除订阅源 ${editing.value}？`)) return;
   try {
@@ -87,11 +104,7 @@ async function remove(): Promise<void> {
         </div>
         <div class="source-protocol">{{ s.protocol }}</div>
         <div class="source-status" :class="s.enabled ? 'on' : 'off'">{{ s.enabled ? '启用' : '停用' }}</div>
-        <div class="source-actions">
-          <button title="编辑订阅源" @click.stop="select(s.tag)">编辑</button>
-          <button class="danger" title="删除订阅源" @click.stop="removeTag(s.tag)">删除</button>
-          <span class="arrow" title="打开详情">›</span>
-        </div>
+        <span class="arrow" title="打开详情">›</span>
       </div>
       <p v-if="!sources.length" class="empty">暂无订阅源，点击右上角新增。</p>
     </div>
@@ -110,5 +123,18 @@ async function remove(): Promise<void> {
     <label class="check"><input type="checkbox" v-model="form.enabled" /> 启用该订阅源</label>
     <label class="check"><input type="checkbox" v-model="form.cacheEnabled" /> 启用节点缓存</label>
     <label>缓存天数<input v-model.number="form.cacheTtlDays" type="number" min="1" /></label>
+
+    <div v-if="editing" class="preview-block">
+      <div class="inline-actions">
+        <button title="拉取一次订阅源内容并计时" :disabled="previewing" @click="runPreview">
+          {{ previewing ? '拉取中…' : '预览 / 测速' }}
+        </button>
+        <span v-if="preview" class="note mono">
+          {{ preview.ok === false ? `失败：${preview.error ?? preview.status}` : `${preview.ms} ms · ${preview.bytes} 字节 · ${preview.nodeCount} 个节点` }}
+        </span>
+      </div>
+      <p v-if="preview?.sampleNames?.length" class="note">节点示例：{{ preview.sampleNames.join('、') }}</p>
+      <pre v-if="preview?.raw" class="result mono">{{ preview.raw }}</pre>
+    </div>
   </EntityDrawer>
 </template>
