@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import CopyButton from './CopyButton.vue';
 import { post, put } from '../api';
@@ -241,15 +241,25 @@ async function testCurrent(): Promise<void> {
 /** 切到链接视图：用服务端发射器生成链接（表达不了就留在表单） */
 async function switchToLink(): Promise<void> {
   if (mode.value === 'link') return;
+  // 表单和链接是一体的两面：表单还没填完也能切过去，直接粘贴链接开始
+  mode.value = 'link';
+  const node = (() => {
+    try { return formToNode(); } catch { return null; }
+  })();
+  if (!node || !node.name || !node.server || !node.port) {
+    link.value = '';
+    linkSnapshot.value = '';
+    await nextTick();
+    linkInput.value?.focus();
+    return;
+  }
   try {
-    const node = formToNode();
-    validate(node);
     const res = await post<{ link: string }>('/proxies/link', { node });
     link.value = res.link;
     linkSnapshot.value = res.link;
-    mode.value = 'link';
-  } catch (e) {
-    toast.warn(e instanceof Error ? e.message : String(e));
+  } catch {
+    link.value = '';
+    linkSnapshot.value = '';
   }
 }
 

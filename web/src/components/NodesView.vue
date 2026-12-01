@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import NodeEditor from './NodeEditor.vue';
+import TrashIcon from './TrashIcon.vue';
 import SourceEditor from './SourceEditor.vue';
 import { api, del, post, put } from '../api';
 import { askConfirm, toast } from '../notify';
@@ -277,7 +278,7 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
               class="icon" :class="{ spinning: testingIds[node.id] }" :disabled="testingIds[node.id]"
               title="测试该节点连通性" @click.stop="testNode(node)"
             >⚡</button>
-            <button class="icon danger" title="删除节点" @click.stop="removeNode(node)">✕</button>
+            <button class="mini-btn danger" title="删除节点" @click.stop="removeNode(node)"><TrashIcon /></button>
           </div>
           <p v-if="!group.nodes.length" class="empty">
             {{ group.tag ? '该节点源暂无节点，点「同步」拉取。' : '还没有手动节点。' }}
