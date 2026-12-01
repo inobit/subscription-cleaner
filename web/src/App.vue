@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ApiError, api, post, put } from './api';
 import { toast } from './notify';
 import { statusOf, type ImpactMap } from './impact';
@@ -30,6 +30,27 @@ const tabs = [
 ] as const;
 
 type TabKey = (typeof tabs)[number]['key'];
+
+/** tab ↔ URL 段（/admin/<seg>，首页为空），用于 History 路由与深链 */
+const TAB_PATHS: Record<TabKey, string> = {
+  overview: '',
+  groups: 'groups',
+  rulesets: 'rulesets',
+  rules: 'rules',
+  proxies: 'nodes',
+  profiles: 'profiles',
+  settings: 'settings',
+};
+const PATH_TABS = new Map(Object.entries(TAB_PATHS).map(([key, seg]) => [seg, key as TabKey]));
+
+function tabFromLocation(): TabKey {
+  const seg = location.pathname.replace(/^\/admin\/?/, '').replace(/\/$/, '');
+  return PATH_TABS.get(seg) ?? 'overview';
+}
+function pathOf(key: TabKey): string {
+  const seg = TAB_PATHS[key];
+  return seg ? `/admin/${seg}` : '/admin';
+}
 const primaryTabs: TabKey[] = ['overview', 'proxies', 'profiles', 'groups'];
 
 const theme = ref<'dark' | 'light'>((localStorage.getItem('ui-theme') as 'dark' | 'light') || 'light');
@@ -41,7 +62,7 @@ watch(theme, (value) => {
 const authed = ref(false);
 const password = ref('');
 const busy = ref(false);
-const tab = ref<TabKey>('overview');
+const tab = ref<TabKey>(tabFromLocation());
 const navOpen = ref(false);
 const meta = ref<any>({ groups: [], rulesets: [], rules: [], profiles: [] });
 const impact = ref<ImpactMap>({});
@@ -62,6 +83,8 @@ async function load(): Promise<void> {
 }
 
 onMounted(async () => {
+  // 未知路径（如 /admin/foo）回到首页
+  if (location.pathname !== pathOf(tab.value)) history.replaceState({ tab: tab.value }, '', pathOf(tab.value));
   try { await load(); } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); authed.value = false; }
 });
 
@@ -106,7 +129,13 @@ async function saveMeta(next: any): Promise<void> {
 function go(key: TabKey): void {
   tab.value = key;
   navOpen.value = false;
+  if (location.pathname !== pathOf(key)) history.pushState({ tab: key }, '', pathOf(key));
 }
+
+// 浏览器前进/后退与直接打开深链
+function onPopState(): void { tab.value = tabFromLocation(); }
+onMounted(() => window.addEventListener('popstate', onPopState));
+onUnmounted(() => window.removeEventListener('popstate', onPopState));
 
 function linkPrefix(target: string): string {
   return `${location.origin}/${target}?token=`;

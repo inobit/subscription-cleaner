@@ -30,15 +30,17 @@ app.use('*', async (c, next) => {
   }
 });
 
-// 仅 /admin 返回 SPA 入口；静态资源由 assets 绑定直接提供
-app.get('/admin', async (c) => {
+// /admin 与 /admin/* 都返回 SPA 入口（前端用 History 路由，深链如 /admin/nodes 直开也能进）；静态资源由 assets 绑定直接提供
+const serveAdmin = async (c: any) => {
   const assets = (c.env as WorkerEnv).ASSETS as { fetch: (input: string) => Promise<Response> };
   const res = await assets.fetch(new URL('/index.html', c.req.url).toString());
   // 入口页不缓存，避免升级后仍加载旧构建
   const headers = new Headers(res.headers);
   headers.set('Cache-Control', 'no-store');
   return new Response(res.body, { status: res.status, headers });
-});
+};
+app.get('/admin', serveAdmin);
+app.get('/admin/*', serveAdmin);
 
 // 健康检查
 app.get('/health', (c) => {
