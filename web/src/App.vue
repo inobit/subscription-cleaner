@@ -60,6 +60,8 @@ watch(theme, (value) => {
 }, { immediate: true });
 
 const authed = ref(false);
+/** 首次校验会话期间不渲染登录页，避免刷新时闪一下登录表单 */
+const booting = ref(true);
 const password = ref('');
 const busy = ref(false);
 const tab = ref<TabKey>(tabFromLocation());
@@ -85,7 +87,7 @@ async function load(): Promise<void> {
 onMounted(async () => {
   // 未知路径（如 /admin/foo）回到首页
   if (location.pathname !== pathOf(tab.value)) history.replaceState({ tab: tab.value }, '', pathOf(tab.value));
-  try { await load(); } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); authed.value = false; }
+  try { await load(); } catch { authed.value = false; } finally { booting.value = false; }
 });
 
 async function login(): Promise<void> {
@@ -173,7 +175,9 @@ function showPreview(payload: { text: string; title: string; filename: string })
   <ConfirmDialog />
   <PreviewModal :open="previewOpen" :title="previewTitle" :text="previewText" :filename="previewFilename" @close="previewOpen = false" />
 
-  <div v-if="!authed" class="login-wrap">
+  <div v-if="booting" class="boot-wrap"><span class="spinner" aria-hidden="true" />加载中…</div>
+
+  <div v-else-if="!authed" class="login-wrap">
     <form class="card login" @submit.prevent="login">
       <h1>配置管理</h1>
       <p class="muted">输入管理员密码登录</p>
