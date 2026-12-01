@@ -48,6 +48,9 @@ const rulesetOptions = computed(() => {
   );
 });
 const isRulesetType = computed(() => form.type === 'ruleset');
+/** 只有这些类型的目标需要解析域名，才提供 no-resolve */
+const NO_RESOLVE_TYPES = new Set(['ip-cidr', 'ip-cidr6', 'ip-suffix', 'ip-asn', 'geoip', 'ruleset']);
+const supportsNoResolve = computed(() => NO_RESOLVE_TYPES.has(form.type));
 
 const defaultPolicyOptions = computed(() => withStaleOption(policyOptions((props.meta.groups ?? []).map((g: any) => g.name), [], false), form.defaultPolicy));
 
@@ -77,7 +80,7 @@ async function save(): Promise<void> {
   try {
     const next = JSON.parse(JSON.stringify(props.meta));
     next.rules = next.rules ?? [];
-    const item = { ...form, ...(form.noResolve ? {} : { noResolve: false }) };
+    const item = { ...form, noResolve: supportsNoResolve.value ? Boolean(form.noResolve) : false };
     const i = next.rules.findIndex((r: any) => r.slug === editing.value);
     if (i >= 0) next.rules[i] = item; else next.rules.push(item);
     await props.save(next);
@@ -112,6 +115,6 @@ async function remove(): Promise<void> {
     <label v-if="isRulesetType">规则集<select v-model="form.value" class="mono"><option value=""></option><option v-for="o in rulesetOptions" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>
     <label v-else>内容（域名 / CIDR）<input v-model="form.value" class="mono" /></label>
     <label>默认策略（组 / 内置策略，可留空表示无默认策略）<select v-model="form.defaultPolicy" :class="{ 'bad-field': hasIssue(impact, 'rule', editing, 'defaultPolicy') || (!!form.defaultPolicy && !defaultPolicyOptions.some((p) => p.value === form.defaultPolicy)) }"><option value=""></option><option v-for="p in defaultPolicyOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label>
-    <label class="check"><input type="checkbox" v-model="form.noResolve" /> no-resolve</label>
+    <label v-if="supportsNoResolve" class="check"><input type="checkbox" v-model="form.noResolve" /> no-resolve</label>
   </EntityDrawer>
 </template>

@@ -57,14 +57,14 @@ function normalize(r: any): any {
   return { kind: 'direct', ...direct };
 }
 
-/** no-resolve 只对 IP 类规则和规则集绑定有意义，其它类型不显示开关 */
-const IP_TYPES = new Set(['ip-cidr', 'ip-cidr6', 'ip-asn', 'geoip']);
+/** no-resolve 只对 IP 类目标与规则集有意义，其它类型不显示开关 */
+const NO_RESOLVE_TYPES = new Set(['ip-cidr', 'ip-cidr6', 'ip-suffix', 'ip-asn', 'geoip', 'ruleset']);
 function supportsNoResolve(r: any): boolean {
   if (r.kind === 'ruleset') return true;
-  if (r.kind === 'direct') return IP_TYPES.has(r.type);
+  if (r.kind === 'direct') return NO_RESOLVE_TYPES.has(r.type);
   if (r.kind === 'standard') {
     const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
-    return Boolean(rule && IP_TYPES.has(rule.type));
+    return Boolean(rule && NO_RESOLVE_TYPES.has(rule.type));
   }
   return false;
 }
@@ -200,8 +200,12 @@ async function previewFilter(member: any): Promise<void> {
 
 function addRule(): void { form.value.rules.unshift({ kind: 'direct', type: 'domain-suffix', value: '', policy: 'DIRECT' }); }
 function changeType(row: any, type: string): void {
-  if (type === 'ruleset') Object.assign(row, { kind: 'ruleset', ruleset: row.value ?? row.ruleset ?? '', policy: row.policy ?? '' });
-  else Object.assign(row, { kind: 'direct', type, value: row.value ?? '', policy: row.policy ?? '' });
+  if (type === 'ruleset') {
+    Object.assign(row, { kind: 'ruleset', ruleset: row.value ?? row.ruleset ?? '', policy: row.policy ?? '' });
+  } else {
+    Object.assign(row, { kind: 'direct', type, value: row.value ?? '', policy: row.policy ?? '' });
+    if (!NO_RESOLVE_TYPES.has(type)) row.noResolve = false;
+  }
 }
 function changeRuleset(row: any, slug: string): void { row.ruleset = slug; row.value = slug; }
 function dropRule(index: number): void {
