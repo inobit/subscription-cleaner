@@ -81,7 +81,11 @@ export function standardRuleTargets(
   return result;
 }
 
-function typeSupports(type: string, target: RuleTarget): boolean {
+export function typeTargets(type: string): RuleTarget[] {
+  return (['mihomo', 'loon'] as RuleTarget[]).filter((t) => typeSupports(type, t));
+}
+
+export function typeSupports(type: string, target: RuleTarget): boolean {
   const mihomoOnly = ['geosite', 'process-name'];
   if (target === 'loon' && mihomoOnly.includes(type)) return false;
   return true;

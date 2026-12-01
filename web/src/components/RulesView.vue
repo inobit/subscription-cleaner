@@ -8,7 +8,7 @@ import { withStaleOption } from '../reference-options';
 import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
-import { standardRuleTargets } from '../targets';
+import { policyTargets, rulesetTargetList, standardRuleTargets, typeTargets } from '../targets';
 
 const props = defineProps<{
   meta: any;
@@ -30,19 +30,32 @@ const items = computed(() => (props.meta.rules ?? []).map((r: any) => {
     summary: `${ruleTypeLabel(r.type)} · ${r.value}${r.defaultPolicy ? ` · 默认策略 ${r.defaultPolicy}` : ''}${r.noResolve ? ' · no-resolve' : ''}`,
     badges: [
       ruleTypeName(r.type),
+      ...targetBadges(standardRuleTargets(r, props.meta)),
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
     ],
   };
 }));
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
+
+/** 级联：类型决定候选 target，规则集与策略只能从交集里选 */
+const typeScope = computed(() => typeTargets(form.type));
+const rulesetScope = computed(() => {
+  if (form.type !== 'ruleset') return typeScope.value;
+  const rs = (props.meta.rulesets ?? []).find((r: any) => r.slug === form.value);
+  if (!rs) return [];
+  return typeScope.value.filter((t) => rulesetTargetList(rs.sources).includes(t));
+});
+const policyScope = computed(() => {
+  if (!form.defaultPolicy) return rulesetScope.value;
+  const allowed = policyTargets(form.defaultPolicy, props.meta.groups ?? []);
+  return rulesetScope.value.filter((t) => allowed.includes(t));
+});
 /** type=ruleset 时内容改为选择规则集（含已失效旧值） */
 const rulesetOptions = computed(() => {
-  const slugs = [
-    ...(props.meta.rulesets ?? []).map((r: any) => r.slug),
-  ];
-  const unique = [...new Set(slugs)] as string[];
+  const usable = (props.meta.rulesets ?? []).filter((r: any) =>
+    rulesetTargetList(r.sources).some((t) => typeScope.value.includes(t)));
   return withStaleOption(
-    unique.map((slug) => ({ value: slug, label: slug })),
+    usable.map((r: any) => ({ value: r.slug, label: r.slug })),
     form.value,
   );
 });
@@ -51,7 +64,12 @@ const isRulesetType = computed(() => form.type === 'ruleset');
 const NO_RESOLVE_TYPES = new Set(['ip-cidr', 'ip-cidr6', 'ip-suffix', 'ip-asn', 'geoip', 'ruleset']);
 const supportsNoResolve = computed(() => NO_RESOLVE_TYPES.has(form.type));
 
-const defaultPolicyOptions = computed(() => withStaleOption(policyOptions((props.meta.groups ?? []).map((g: any) => g.name), [], false), form.defaultPolicy));
+const defaultPolicyOptions = computed(() => {
+  const all = policyOptions((props.meta.groups ?? []).map((g: any) => g.name), [], false);
+  const usable = all.filter((p: any) =>
+    p.value === '' || policyTargets(p.value, props.meta.groups ?? []).some((t) => rulesetScope.value.includes(t)));
+  return withStaleOption(usable, form.defaultPolicy);
+});
 
 function fill(rule: any): void {
   Object.assign(form, blank(), rule);
@@ -76,6 +94,9 @@ function close(): void {
 
 async function save(): Promise<void> {
   if (!form.slug || !form.value) { toast.error('slug 和值必填'); return; }
+  if (!typeScope.value.length) { toast.error('该类型没有任何 target 支持'); return; }
+  if (!rulesetScope.value.length) { toast.error('所选规则集与类型没有共同 target'); return; }
+  if (!policyScope.value.length) { toast.error('所选策略与类型/规则集没有共同 target'); return; }
   try {
     const next = JSON.parse(JSON.stringify(props.meta));
     next.rules = next.rules ?? [];
@@ -115,5 +136,9 @@ async function remove(): Promise<void> {
     <label v-else>内容（域名 / CIDR）<input v-model="form.value" class="mono" /></label>
     <label>默认策略（组 / 内置策略，可留空表示无默认策略）<select v-model="form.defaultPolicy" :class="{ 'bad-field': hasIssue(impact, 'rule', editing, 'defaultPolicy') || (!!form.defaultPolicy && !defaultPolicyOptions.some((p) => p.value === form.defaultPolicy)) }"><option value=""></option><option v-for="p in defaultPolicyOptions" :key="p.value" :value="p.value">{{ p.label }}</option></select></label>
     <label v-if="supportsNoResolve" class="check"><input type="checkbox" v-model="form.noResolve" /> no-resolve</label>
+    <div class="target-scope">
+      <span class="muted">适用 target</span>
+      <span v-for="badge in targetBadges(policyScope)" :key="badge.text" :class="badge.className" :title="badge.title">{{ badge.text }}</span>
+    </div>
   </EntityDrawer>
 </template>
