@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
+import SheetDialog from './SheetDialog.vue';
+import EyeIcon from './EyeIcon.vue';
 import EntityList from './EntityList.vue';
 import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
@@ -144,6 +146,34 @@ function select(key: string): void {
   editing.value = key; fill(rs); open.value = true;
 }
 function close(): void { open.value = false; editing.value = null; }
+const previewOpen = ref(false);
+const previewLoading = ref(false);
+const previewTitle = ref('');
+const previewBody = ref('');
+const previewMeta = ref('');
+
+/** 预览单个来源：只读抓一次 URL，原样展示内容 */
+async function previewSource(source: { url: string }): Promise<void> {
+  const url = source.url.trim();
+  if (!/^https?:\/\//i.test(url)) { toast.warn('先填写合法的 URL'); return; }
+  previewOpen.value = true;
+  previewLoading.value = true;
+  previewTitle.value = url;
+  previewBody.value = '';
+  previewMeta.value = '';
+  try {
+    const res = await post<any>('/rulesets/source-preview', { url });
+    previewBody.value = res.body ?? '';
+    previewMeta.value = res.ok === false
+      ? `拉取失败：${res.error ?? res.status}`
+      : `${res.status} · ${res.ms} ms · ${res.bytes} 字节 · ${res.format}`;
+  } catch (e) {
+    previewMeta.value = `拉取失败：${e instanceof Error ? e.message : String(e)}`;
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
 function addSource(): void { form.sources.push({ url: '', target: 'mihomo' }); }
 function dropSource(index: number): void { form.sources.splice(index, 1); }
 function dropSourceAt(index: number): void {
@@ -230,11 +260,12 @@ async function remove(): Promise<void> {
     <h3>来源（可添加多个）</h3>
     <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo。</p>
     <div v-for="(source, i) in form.sources" :key="i" class="drag-item">
-      <div class="edit-row" :style="{ '--cols': 2 }" @dragover.prevent @drop="dropSourceAt(i)">
+      <div class="edit-row ruleset-source" @dragover.prevent @drop="dropSourceAt(i)">
         <div class="row-head">
           <span class="head-handle" />
           <span>地址</span>
           <span>目标</span>
+          <span class="head-action" />
           <span class="head-action" />
         </div>
         <div class="row-controls">
@@ -245,10 +276,18 @@ async function remove(): Promise<void> {
             <option v-for="t in TARGETS" :key="t" :value="t">{{ t }}</option>
           </select>
         </div>
+        <button class="mini-btn" :title="`预览第 ${i + 1} 个源的内容`" @click="previewSource(source)"><EyeIcon /></button>
         <button class="mini-btn danger" :title="`删除第 ${i + 1} 个源`" @click="dropSource(i)"><TrashIcon /></button>
         </div>
       </div>
     </div>
     <div class="actions"><button title="添加 source" @click="addSource">＋ 添加 source</button></div>
   </EntityDrawer>
+
+  <SheetDialog :open="previewOpen" :title="previewTitle" fill @close="previewOpen = false">
+    <p v-if="previewMeta" class="note">{{ previewMeta }}</p>
+    <p v-if="previewLoading" class="note">拉取中…</p>
+    <pre v-if="previewBody" class="yaml-view mono">{{ previewBody }}</pre>
+    <p v-else-if="!previewLoading" class="empty">没有内容。</p>
+  </SheetDialog>
 </template>

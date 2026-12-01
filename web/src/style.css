@@ -303,6 +303,9 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .edit-row .fields { display: contents; }
 .edit-row input, .edit-row select { min-width: 0; }
 .edit-row .mini-btn { width: 30px; }
+/* 规则集来源行：地址占满，目标列固定窄宽，右侧预览 + 删除 */
+.ruleset-source .row-head,
+.ruleset-source .row-controls { grid-template-columns: 24px minmax(0, 1fr) 96px 30px 30px; }
 .edit-row label { margin: 0; }
 .edit-row input, .edit-row select { margin-top: 0; padding: 6px 10px; font-size: 13px; text-align: left; }
 .member-preview { flex-basis: 100%; font-size: 12px; color: var(--muted); word-break: break-word; margin-top: 6px; }

@@ -12,6 +12,7 @@ import { loadRenderNodes, syncAllSources, syncSource } from '../services/node-sy
 import { parseProxyUri } from '../core/parser/uri.ts';
 import { toShareLink } from '../core/render/share-link.ts';
 import { nodesToYaml } from '../core/render/node-yaml.ts';
+import { detectFormat } from '../core/meta/format.ts';
 import { parseSubscriptionContent } from '../core/parser/auto.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
@@ -319,6 +320,44 @@ export function createAdminRouter(): Hono {
       })),
       raw: text.length > 4000 ? `${text.slice(0, 4000)}\n…（共 ${text.length} 字节）` : text,
     });
+  });
+
+  /**
+   * 规则集来源预览：抓一次该 URL，原样返回内容与元信息
+   * 只读操作：不转换、不写 KV 缓存与取源记录
+   */
+  admin.post('/rulesets/source-preview', async (c) => {
+    const body = await c.req.json().catch(() => ({})) as { url?: string };
+    const url = String(body.url ?? '').trim();
+    if (!/^https?:\/\//i.test(url)) return c.json({ error: '来源地址必须是 http(s) URL' }, 400);
+
+    const started = Date.now();
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': 'clash-verge/1.0', Accept: '*/*' }, redirect: 'follow' });
+      const buffer = await res.arrayBuffer();
+      const ms = Date.now() - started;
+      const bytes = buffer.byteLength;
+      if (!res.ok) return c.json({ ok: false, status: res.status, ms, bytes, error: `上游返回 ${res.status}` }, 502);
+
+      const format = detectFormat(url, undefined, undefined);
+      // mrs 是二进制，原样展示没有意义，给 base64 片段并标注
+      if (format === 'mrs') {
+        const base64 = btoa(String.fromCharCode(...new Uint8Array(buffer).slice(0, 4096)));
+        return c.json({
+          ok: true, status: res.status, ms, bytes, format,
+          body: `（mrs 二进制，${bytes} 字节）\n${base64}`,
+        });
+      }
+
+      const text = new TextDecoder().decode(buffer);
+      const limit = 200_000;
+      return c.json({
+        ok: true, status: res.status, ms, bytes, format,
+        body: text.length > limit ? `${text.slice(0, limit)}\n…（已截断，共 ${text.length} 字符）` : text,
+      });
+    } catch (error) {
+      return c.json({ ok: false, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) }, 502);
+    }
   });
 
   /** 节点连通性测试：Worker 直连 server:port，只判断可达性与握手耗时，不经过代理 */
