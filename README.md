@@ -54,6 +54,14 @@ Token 无过期时间；泄露或需更换时，重新生成并 `secret put` 覆
 
 ## 部署
 
+### Workers Builds（Git 集成）配置
+
+Cloudflare 会直接调用 wrangler，不会走 `pnpm deploy`：
+
+- **Build command**：`npm run build`（产出 `dist/client`）
+- **Deploy command**：`npx wrangler deploy`（生产分支）/ 默认的 `npx wrangler versions upload`（预览分支）
+- **数据库迁移不会自动执行**，新增 migration 后需本地跑 `pnpm db:migrate`，或把 Deploy command 改成 `npx wrangler d1 migrations apply CONFIG_DB --remote && npx wrangler deploy`
+
 ### Cloudflare Workers Git 集成（推荐）
 
 1. 在 Cloudflare Dashboard → Workers → Pages 中连接 GitHub 仓库
