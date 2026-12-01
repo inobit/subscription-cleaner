@@ -79,20 +79,7 @@ async function save(): Promise<void> {
     next.rules = next.rules ?? [];
     const item = { ...form, ...(form.noResolve ? {} : { noResolve: false }) };
     const i = next.rules.findIndex((r: any) => r.slug === editing.value);
-    const previous = i >= 0 ? Boolean(next.rules[i].noResolve) : null;
     if (i >= 0) next.rules[i] = item; else next.rules.push(item);
-
-    // 只有标准规则自己的 no-resolve 变了才下发，避免覆盖配置里单独改过的规则行
-    if (previous !== Boolean(item.noResolve)) {
-      for (const profile of next.profiles ?? []) {
-        for (const row of profile.rules ?? []) {
-          if ('rule' in row && row.rule === item.slug) {
-            if (item.noResolve) row.noResolve = true;
-            else delete row.noResolve;
-          }
-        }
-      }
-    }
     await props.save(next);
     toast.info('标准规则已保存');
     close();
