@@ -449,6 +449,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .token-head, .token-row { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(140px, 1.3fr) minmax(150px, 1fr) 30px 30px; align-items: center; gap: 10px; padding: 9px 12px; min-width: 560px; }
 .token-head { background: var(--btn-bg); color: var(--muted); font-size: 12px; }
 .token-row { border-top: 1px solid var(--line); }
+.token-card-body { display: contents; }
 .token-name { font-weight: 600; }
 .token-value { word-break: break-all; font-size: 12px; }
 .token-expiry { font-size: 12px; color: var(--muted); }
@@ -463,23 +464,24 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 
 /* 移动端 API token 卡片化（放在 token 基础样式之后，确保覆盖 min-width） */
 @media (max-width: 899px) {
-  /* API token：移动端改成一 token 一张卡片，避免横向滚动 */
   .token-table { border: none; overflow: visible; }
   .token-head { display: none; }
   .token-row {
-    display: grid; grid-template-columns: minmax(0, 1fr) 30px 30px;
-    grid-template-areas: "name rotate del" "value value value" "expiry expiry expiry";
-    gap: 6px 8px; align-items: center; min-width: 0;
-    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px;
-    overflow: hidden;
+    display: block; min-width: 0;
+    padding: 0; border: 1px solid var(--line); border-radius: 10px; margin: 8px;
   }
   .token-row + .token-row { border-top: 1px solid var(--line); }
+  .token-card-body {
+    display: grid; grid-template-columns: minmax(0, 1fr) 30px;
+    grid-template-areas: "name rotate" "value value" "expiry expiry";
+    gap: 6px 8px; align-items: center; width: 100%;
+    padding: 10px 12px;
+  }
   .token-name { grid-area: name; font-weight: 600; }
   .token-value { grid-area: value; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
   .token-value .link { white-space: normal; text-align: left; word-break: break-all; }
   .token-expiry { grid-area: expiry; color: var(--muted); }
-  .token-row > button:nth-of-type(1) { grid-area: rotate; }
-  .token-row > button:nth-of-type(2) { grid-area: del; }
+  .token-card-body > .mini-btn { grid-area: rotate; }
 }
 
 /* 移动端：页头操作区不换行，数量摘要让位给按钮 */
@@ -492,6 +494,32 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .group-actions button { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
   .group-title { gap: 6px; }
   .group-title .note { display: none; }
+}
+
+/* 左滑删除：移动端滑出红色删除按钮，桌面端沿用行内按钮 */
+.only-mobile { display: none !important; }
+@media (max-width: 899px) {
+  .only-mobile { display: inline-grid !important; }
+  .only-desktop { display: none !important; }
+  .swipe-row { position: relative; overflow: hidden; }
+  .swipe-target {
+    background: var(--card);
+    position: relative;
+    z-index: 1;
+    transition: margin-right .18s ease-out;
+  }
+  /* 展开时不位移内容（避免左侧文字被裁掉），改为让出右侧空间 */
+  .swipe-row.open .swipe-target { margin-right: 60px; width: calc(100% - 60px); }
+  .token-row.open .token-card-body { margin-right: 60px; width: calc(100% - 60px); }
+  .swipe-delete {
+    position: absolute; top: 8px; right: 8px; bottom: 8px; width: 56px;
+    align-items: center; justify-items: center;
+    border: none; border-radius: 8px; background: var(--danger); color: #fff;
+    z-index: 0;
+  }
+  /* token 卡片自身无内边距，删除按钮贴边 */
+  .token-row > .swipe-delete { top: 0; right: 0; bottom: 0; width: 60px; border-radius: 0 10px 10px 0; }
+  .swipe-row .swipe-target { width: 100%; }
 }
 
 /* 移动端规则行：名称+类型 一行，内容+策略 一行，no-resolve 独占一行 */
@@ -522,4 +550,16 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .edit-row .row-controls > :first-child { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
   .edit-row .row-head > :last-child,
   .edit-row .row-controls > :last-child { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+}
+
+/* 移动端规则集来源行：URL 独占一行，target 与预览在第二行 */
+@media (max-width: 899px) {
+  .ruleset-source .row-controls {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px;
+    row-gap: 6px;
+  }
+  .ruleset-source .row-controls > .handle { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .ruleset-source .row-controls > .fields > :nth-child(1) { grid-column: 2 / 4; grid-row: 1; }
+  .ruleset-source .row-controls > .fields > :nth-child(2) { grid-column: 2; grid-row: 2; }
+  .ruleset-source .row-controls > .mini-btn { grid-column: 3 / 5; grid-row: 2; justify-self: end; }
 }

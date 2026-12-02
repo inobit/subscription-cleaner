@@ -9,6 +9,7 @@ import TargetExtraEditor from './TargetExtraEditor.vue';
 import { ApiError, api, post } from '../api';
 import { inlineToRule, ruleTypeLabel, ruleTypeName, ruleTypesForTarget } from '../rule-types';
 import { builtinOptions, policyOptions, withCurrent } from '../policies';
+import { useSwipe } from '../swipe';
 import { withStaleOption, type SelectOption } from '../reference-options';
 import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from '../targets';
 import { rulesetFeasible, type RuleTarget } from '../rule-sources';
@@ -47,6 +48,7 @@ const dragIndex = ref<number | null>(null);
 const memberDragIndex = ref<number | null>(null);
 const nodeNames = ref<string[]>([]);
 const saveIssues = ref<Array<{ fieldPath: string; rowIndex?: number; reason: string }>>([]);
+const { openKey: swipeOpen, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
 
 function normalize(r: any): any {
   if ('final' in r || r.type === 'final') return { kind: 'final', final: r.final ?? r.value };
@@ -476,7 +478,13 @@ async function requestClose(): Promise<void> {
         <h3>规则列表</h3>
         <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
         <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
-          <div class="edit-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r) }" :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)">
+          <div
+            class="edit-row swipe-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r), open: swipeOpen === `rule-${i}` }"
+            :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)"
+            @touchstart="onTouchStart(`rule-${i}`, $event)"
+            @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
+            @touchend="onTouchEnd(`rule-${i}`, $event, $event.currentTarget as HTMLElement)"
+          >
             <div class="row-head">
               <span class="head-handle" />
               <span>名称</span>
@@ -486,7 +494,7 @@ async function requestClose(): Promise<void> {
               <span v-if="supportsNoResolve(r)">no-resolve</span>
               <span class="head-action" />
             </div>
-            <div class="row-controls">
+            <div class="row-controls swipe-target">
               <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = Number(i)" @dragend="dragIndex = null">⠿</span>
               <div class="fields">
                 <input
@@ -525,8 +533,9 @@ async function requestClose(): Promise<void> {
                   ></button>
                 </div>
               </div>
-              <button class="mini-btn danger" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
+              <button class="mini-btn danger only-desktop" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
             </div>
+            <button class="swipe-delete only-mobile" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
           </div>
         </div>
 

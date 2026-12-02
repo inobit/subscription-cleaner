@@ -282,3 +282,20 @@ describe('no-resolve 开关', () => {
     expect(text).toContain('policy = PROXY, tag = openai');
   });
 });
+
+describe('Loon 内置策略映射', () => {
+  it('REJECT 保持 REJECT，不自动改成 REJECT-IMG', () => {
+    const profile = {
+      name: 'p', target: 'loon' as const, base: '', groups: [{ group: 'REJ' }], localGroups: [], extra: {},
+      rules: [{ type: 'domain-suffix', value: 'ads.example', policy: 'REJECT' }, { final: 'DIRECT' }],
+    };
+    const meta: any = {
+      groups: [{ name: 'REJ', type: 'select', members: [{ builtin: 'REJECT' }] }],
+      rulesets: [], rules: [], profiles: [],
+    };
+    const { text } = renderLoon({ nodes: [], meta, profile, rulesBaseUrl: 'https://w.dev', token: 't' });
+    expect(text).toContain('DOMAIN-SUFFIX,ads.example,REJECT');
+    expect(text).not.toContain('REJECT-IMG');
+    expect(text).toContain('REJ = select, REJECT');
+  });
+});

@@ -8,6 +8,7 @@ import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
 import { formatTime } from '../time';
 import { api, post } from '../api';
+import { useSwipe } from '../swipe';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
 import { rulesetTargetList } from '../targets';
@@ -40,6 +41,7 @@ const provenance = ref<Record<string, any>>({});
 /** 各规则集当前实际已缓存的格式（当前指纹下） */
 const cacheMap = ref<Record<string, string[]>>({});
 const sourceDragIndex = ref<number | null>(null);
+const { openKey: swipeOpen, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
 
 async function refreshProvenance(): Promise<void> {
   try {
@@ -308,7 +310,13 @@ async function remove(): Promise<void> {
     <h3>来源（可添加多个）</h3>
     <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo。</p>
     <div v-for="(source, i) in form.sources" :key="i" class="drag-item">
-      <div class="edit-row ruleset-source" @dragover.prevent @drop="dropSourceAt(i)">
+      <div
+        class="edit-row ruleset-source swipe-row" :class="{ open: swipeOpen === `src-${i}` }"
+        @dragover.prevent @drop="dropSourceAt(i)"
+        @touchstart="onTouchStart(`src-${i}`, $event)"
+        @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
+        @touchend="onTouchEnd(`src-${i}`, $event, $event.currentTarget as HTMLElement)"
+      >
         <div class="row-head">
           <span class="head-handle" />
           <span>地址</span>
@@ -316,7 +324,7 @@ async function remove(): Promise<void> {
           <span class="head-action" />
           <span class="head-action" />
         </div>
-        <div class="row-controls">
+        <div class="row-controls swipe-target">
         <span class="handle" title="拖动排序" draggable="true" @dragstart="sourceDragIndex = i" @dragend="sourceDragIndex = null">⠿</span>
         <div class="fields">
           <input v-model="source.url" class="mono" placeholder="https://…" aria-label="URL" title="来源 URL" />
@@ -325,8 +333,9 @@ async function remove(): Promise<void> {
           </select>
         </div>
         <button class="mini-btn" :title="`预览第 ${i + 1} 个源的内容`" @click="previewSource(source)"><EyeIcon /></button>
-        <button class="mini-btn danger" :title="`删除第 ${i + 1} 个源`" @click="dropSource(i)"><TrashIcon /></button>
+        <button class="mini-btn danger only-desktop" :title="`删除第 ${i + 1} 个源`" @click="dropSource(i)"><TrashIcon /></button>
         </div>
+        <button class="swipe-delete only-mobile" :title="`删除第 ${i + 1} 个源`" @click="dropSource(i)"><TrashIcon /></button>
       </div>
     </div>
     <div class="actions"><button title="添加 source" @click="addSource">＋ 添加 source</button></div>

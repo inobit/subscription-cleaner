@@ -10,7 +10,9 @@ const BUILTIN: Record<Target, Record<string, string>> = {
   },
   loon: {
     DIRECT: 'DIRECT',
-    REJECT: 'REJECT-IMG',
+    // REJECT 保持原样：Loon 的 REJECT 与 mihomo 语义一致；
+    // 想要返回图片/空字典等行为请显式选择 REJECT-IMG / REJECT-DICT / REJECT-ARRAY
+    REJECT: 'REJECT',
     'REJECT-IMG': 'REJECT-IMG',
     'REJECT-DICT': 'REJECT-DICT',
     'REJECT-DROP': 'REJECT-DROP',

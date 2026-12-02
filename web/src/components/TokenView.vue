@@ -4,6 +4,7 @@ import { createToken, listTokens, post, revokeApiToken, type TokenInfo } from '.
 import TrashIcon from './TrashIcon.vue';
 import RotateIcon from './RotateIcon.vue';
 import { askConfirm, toast } from '../notify';
+import { useSwipe } from '../swipe';
 import { formatTime } from '../time';
 
 const LIFETIMES = [
@@ -20,6 +21,7 @@ const tokens = ref<TokenInfo[]>([]);
 const label = ref('');
 const lifetime = ref('never');
 const plain = ref<Record<string, string>>({});
+const { openKey, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
 const busy = ref(false);
 
 async function load(): Promise<void> {
@@ -104,15 +106,24 @@ async function copy(value: string): Promise<void> {
         <div class="token-head">
           <span>名称</span><span>token</span><span>过期时间</span><span /><span />
         </div>
-        <div v-for="token in tokens" :key="token.id" class="token-row">
-          <span class="token-name">{{ token.label }}</span>
-          <span class="mono token-value">
-            <button v-if="plain[token.id]" class="link" :title="`复制 ${token.label} 的明文`" @click="copy(plain[token.id])">{{ plain[token.id] }}</button>
-            <span v-else title="创建时只显示一次">••••••••</span>
-          </span>
-          <span class="token-expiry mono">{{ formatExpiry(token.expiresAt) }}</span>
-          <button class="mini-btn" title="生成新 token（旧 token 立即失效）" :disabled="busy" @click="rotate(token)"><RotateIcon /></button>
-          <button class="mini-btn danger" title="删除该 token" :disabled="busy" @click="revoke(token)"><TrashIcon /></button>
+        <div
+          v-for="token in tokens" :key="token.id" class="token-row swipe-row"
+          :class="{ open: openKey === token.id }"
+          @touchstart="onTouchStart(token.id, $event)"
+          @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
+          @touchend="onTouchEnd(token.id, $event, $event.currentTarget as HTMLElement)"
+        >
+          <div class="token-card-body swipe-target">
+            <span class="token-name">{{ token.label }}</span>
+            <span class="mono token-value">
+              <button v-if="plain[token.id]" class="link" :title="`复制 ${token.label} 的明文`" @click="copy(plain[token.id])">{{ plain[token.id] }}</button>
+              <span v-else title="创建时只显示一次">••••••••</span>
+            </span>
+            <span class="token-expiry mono">{{ formatExpiry(token.expiresAt) }}</span>
+            <button class="mini-btn" title="生成新 token（旧 token 立即失效）" :disabled="busy" @click="rotate(token)"><RotateIcon /></button>
+            <button class="mini-btn danger only-desktop" title="删除该 token" :disabled="busy" @click="revoke(token)"><TrashIcon /></button>
+          </div>
+          <button class="swipe-delete only-mobile" title="删除该 token" :disabled="busy" @click="revoke(token)"><TrashIcon /></button>
         </div>
         <p v-if="!tokens.length" class="empty">还没有 token，使用上方表单创建。</p>
       </div>
