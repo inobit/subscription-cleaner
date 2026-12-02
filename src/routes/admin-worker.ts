@@ -15,7 +15,7 @@ import { toShareLink } from '../core/render/share-link.ts';
 import { nodesToYaml } from '../core/render/node-yaml.ts';
 import { detectFormat } from '../core/meta/format.ts';
 import { parseSubscriptionContent } from '../core/parser/auto.ts';
-import { rulesCachePrefix } from '../core/meta/cache-keys.ts';
+
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
 import type { Meta, ProfileMeta, RuleSetMeta, Target } from '../core/meta/types.ts';
@@ -357,27 +357,6 @@ export function createAdminRouter(): Hono {
 
 
   /** 规则集取源记录：按 slug × 目标格式返回 { last, history } */
-  admin.get('/rulesets/provenance', async (c) => {
-    const env = c.env as WorkerEnv;
-    const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta());
-    const allRulesets = [
-      ...(meta?.rulesets ?? []),
-    ];
-    const provenance: Record<string, Record<string, unknown>> = {};
-    for (const ruleset of allRulesets) {
-      for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
-        for (const variant of [undefined, 'nr']) {
-          const key = variant ? `prov:${ruleset.slug}:${ext}:${variant}` : `prov:${ruleset.slug}:${ext}`;
-          const entry = await env.SUBSCRIPTION_KV.get<unknown>(key, 'json');
-          if (!entry) continue;
-          provenance[ruleset.slug] = provenance[ruleset.slug] ?? {};
-          provenance[ruleset.slug][variant ? `${ext}:nr` : ext] = entry;
-        }
-      }
-    }
-    return c.json({ provenance });
-  });
   // 兼容早期单点接口的路径，返回同一份多 token 列表
   admin.get('/token', listApiTokens);
 
@@ -425,12 +404,19 @@ export function createAdminRouter(): Hono {
   admin.post('/rulesets/:slug/cache/purge', async (c) => {
     const env = c.env as WorkerEnv;
     const slug = decodeURIComponent(c.req.param('slug'));
-    const prefix = rulesCachePrefix(slug);
+    // 覆盖历史版本遗留键与 last-good；prov:* 取源记录保留
+    const matches = (name: string): boolean => {
+      const parts = name.split(':');
+      if (parts[0] !== 'rules') return false;
+      const slugPart = parts[1] === 'lastgood' ? parts[2] : (/^v\d+$/.test(parts[1]) ? parts[2] : parts[1]);
+      return slugPart === slug;
+    };
     let cursor: string | undefined;
     let deleted = 0;
     do {
-      const listed = await env.SUBSCRIPTION_KV.list({ prefix, cursor });
+      const listed = await env.SUBSCRIPTION_KV.list({ prefix: 'rules:', cursor });
       for (const key of listed.keys) {
+        if (!matches(key.name)) continue;
         await env.SUBSCRIPTION_KV.delete(key.name);
         deleted += 1;
       }
@@ -438,6 +424,41 @@ export function createAdminRouter(): Hono {
     } while (cursor);
     if (!deleted) return c.json({ ok: true, deleted, message: '没有缓存需要清除' });
     return c.json({ ok: true, deleted });
+  });
+
+  /** 所有规则集的取源记录，附带每个规则集是否已有可用缓存 */
+  admin.get('/rulesets/provenance', async (c) => {
+    const env = c.env as WorkerEnv;
+    const store = new D1ConfigStore(env.CONFIG_DB);
+    const meta = await store.getMeta();
+    const provenance: Record<string, Record<string, unknown>> = {};
+    for (const ruleset of meta?.rulesets ?? []) {
+      for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
+        for (const variant of [undefined, 'nr']) {
+          const key = variant ? `prov:${ruleset.slug}:${ext}:${variant}` : `prov:${ruleset.slug}:${ext}`;
+          const entry = await env.SUBSCRIPTION_KV.get<unknown>(key, 'json');
+          if (!entry) continue;
+          provenance[ruleset.slug] = provenance[ruleset.slug] ?? {};
+          provenance[ruleset.slug][variant ? `${ext}:nr` : ext] = entry;
+        }
+      }
+    }
+
+    // 只统计正常缓存键（不含 lastgood），供列表显示「已缓存 / 未缓存」
+    const cached: Record<string, boolean> = {};
+    let cursor: string | undefined;
+    do {
+      const listed = await env.SUBSCRIPTION_KV.list({ prefix: 'rules:', cursor });
+      for (const key of listed.keys) {
+        const parts = key.name.split(':');
+        if (parts[0] !== 'rules' || parts[1] === 'lastgood') continue;
+        const slug = /^v\d+$/.test(parts[1]) ? parts[2] : parts[1];
+        if (slug) cached[slug] = true;
+      }
+      cursor = listed.list_complete ? undefined : listed.cursor;
+    } while (cursor);
+
+    return c.json({ provenance, cached });
   });
 
   /** 每个配置实际进入产出的数量（规则 / 策略组 / 规则集），供列表与概览展示 */

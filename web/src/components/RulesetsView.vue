@@ -37,13 +37,18 @@ const editing = ref<string | null>(null);
 const open = ref(false);
 const badges = reactive<Record<string, Record<Target, boolean>>>({});
 const provenance = ref<Record<string, any>>({});
+/** 各规则集当前是否有可用缓存（来自服务端 KV 检查） */
+const cachedMap = ref<Record<string, boolean>>({});
 const sourceDragIndex = ref<number | null>(null);
 
 async function refreshProvenance(): Promise<void> {
   try {
-    provenance.value = (await api<any>('/rulesets/provenance')).provenance ?? {};
+    const res = await api<any>('/rulesets/provenance');
+    provenance.value = res.provenance ?? {};
+    cachedMap.value = res.cached ?? {};
   } catch {
     provenance.value = {};
+    cachedMap.value = {};
   }
 }
 
@@ -79,7 +84,9 @@ const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
     noteClass: provenanceClass(rs.slug),
     badges: [
       ...targetBadges(rulesetTargetList(rs.sources)),
-      { text: `缓存 ${rs.cacheTtlHours ?? 24}h`, className: 'cache', title: `转换结果缓存 ${rs.cacheTtlHours ?? 24} 小时` },
+      cachedMap.value[rs.slug]
+        ? { text: '已缓存', className: 'cache on', title: '转换结果已在 KV 缓存中' }
+        : { text: '未缓存', className: 'cache', title: '还没有缓存，请求时会现拉现转' },
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
     ],
   };

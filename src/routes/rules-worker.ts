@@ -84,26 +84,6 @@ interface CacheEntry {
 export function createRulesRouter(): Hono {
   const router = new Hono();
 
-  /** 所有规则集的取源记录：按 slug × 目标格式返回 last + history */
-  router.get('/rulesets/provenance', readAuthMiddleware, async (c) => {
-    const env = c.env as WorkerEnv;
-    const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta());
-    const rulesets = meta?.rulesets ?? [];
-    const result: Record<string, Record<string, ProvEntry>> = {};
-    for (const ruleset of rulesets) {
-      for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
-        for (const variant of [undefined, 'nr']) {
-          const entry = await env.SUBSCRIPTION_KV.get<ProvEntry>(provKey(ruleset.slug, ext, variant), 'json');
-          if (!entry) continue;
-          result[ruleset.slug] = result[ruleset.slug] ?? {};
-          result[ruleset.slug][variant ? `${ext}:nr` : ext] = entry;
-        }
-      }
-    }
-    return c.json({ provenance: result });
-  });
-
   router.get('/rules/:file', readAuthMiddleware, async (c) => {
     const env = c.env as WorkerEnv;
     const file = c.req.param('file');
