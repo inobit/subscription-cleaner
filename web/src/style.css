@@ -262,7 +262,6 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .group-actions .spinner { margin-right: 4px; }
 .node-rows { display: flex; flex-direction: column; gap: 6px; }
 .node-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
-.node-row:hover { background: var(--btn-bg); }
 .node-row.disabled { opacity: .55; }
 .node-body { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
@@ -522,16 +521,20 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   }
   .swipe-row.swiping .swipe-target { transition: none; }
   /* 节点行内边距 10/12，删除按钮跟随内边距，避免露出红边 */
-  .node-row > .swipe-delete { top: 10px; right: 12px; bottom: 10px; width: 52px; }
+  /* 节点行更矮：按钮收窄，内边距跟随行 padding */
+  .node-row > .swipe-delete { top: 10px; right: 12px; bottom: 10px; width: 34px; }
+  /* 策略组成员行同样偏矮，用和规则列表近似的宽高比 */
+  .member-row > .swipe-delete { width: 34px; }
+  .member-row.open .swipe-target { margin-right: 42px; width: calc(100% - 42px); }
   /* 展开时不位移内容（避免左侧文字被裁掉），改为让出右侧空间 */
-  .swipe-row.open .swipe-target { margin-right: 60px; width: calc(100% - 60px); }
-  .token-row.open .token-card-body { margin-right: 60px; width: calc(100% - 60px); }
+  .swipe-row.open .swipe-target { margin-right: 68px; width: calc(100% - 68px); }
+  .token-row.open .token-card-body { margin-right: 68px; width: calc(100% - 68px); }
   /* 节点行按 flex 撑满，宽度交给 flex 处理，不套用上面的 calc */
   .node-row .swipe-target { width: auto; flex: 1 1 auto; }
-  .node-row.open .swipe-target { width: auto; margin-right: 60px; }
+  .node-row.open .swipe-target { width: auto; margin-right: 44px; }
   .swipe-delete {
-    position: absolute; top: 8px; right: 8px; bottom: 8px; width: 56px;
-    align-items: center; justify-items: center;
+    position: absolute; top: 8px; right: 8px; bottom: 8px; width: 52px;
+    display: grid; place-items: center; padding: 0;
     border: none; border-radius: 8px; background: var(--danger); color: #fff;
     z-index: 0;
   }
@@ -593,4 +596,16 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   input.mono, select.mono, textarea.mono,
   .edit-row input, .edit-row select, .edit-row textarea,
   .link-token input { font-size: 16px; }
+}
+
+/* 覆盖通用展开宽度：节点行与成员行按钮更窄，按各自宽度让位 */
+@media (max-width: 899px) {
+  .node-row.open .swipe-target { margin-right: 44px; width: auto; }
+  .member-row.open .swipe-target { margin-right: 42px; width: calc(100% - 42px); }
+}
+
+/* token 卡片较高：删除按钮纵向再收一点，避免看起来铺满整块 */
+@media (max-width: 899px) {
+  .token-row > .swipe-delete { top: 16px; right: 10px; bottom: 16px; width: 46px; border-radius: 8px; }
+  .token-row.open .token-card-body { margin-right: 64px; width: calc(100% - 64px); }
 }
