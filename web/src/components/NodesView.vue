@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import NodeEditor from './NodeEditor.vue';
 import TrashIcon from './TrashIcon.vue';
+import LoadingBlock from './LoadingBlock.vue';
 import BoltIcon from './BoltIcon.vue';
 import { useSwipe } from '../swipe';
 import SourceEditor from './SourceEditor.vue';
@@ -241,7 +242,9 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
       </div>
     </header>
 
-    <div class="node-groups">
+    <LoadingBlock v-if="loading && !nodes.length" fill label="正在加载节点…" />
+
+    <div v-else class="node-groups">
       <div v-for="group in groups" :key="group.tag || 'manual'" class="node-group">
         <div class="group-head">
           <div class="group-title">

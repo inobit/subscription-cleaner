@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { createToken, listTokens, post, revokeApiToken, type TokenInfo } from '../api';
 import TrashIcon from './TrashIcon.vue';
 import RotateIcon from './RotateIcon.vue';
+import LoadingBlock from './LoadingBlock.vue';
 import { askConfirm, toast } from '../notify';
 import { useSwipe } from '../swipe';
 import { formatTime } from '../time';
@@ -23,10 +24,13 @@ const lifetime = ref('never');
 const plain = ref<Record<string, string>>({});
 const { openKey, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
 const busy = ref(false);
+const loading = ref(true);
 
 async function load(): Promise<void> {
+  loading.value = true;
   try { tokens.value = (await listTokens()).tokens ?? []; }
   catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+  finally { loading.value = false; }
 }
 onMounted(load);
 
@@ -102,7 +106,8 @@ async function copy(value: string): Promise<void> {
 
     <div class="card">
       <h2>API token（{{ tokens.length }}）</h2>
-      <div class="token-table">
+      <LoadingBlock v-if="loading" fill label="正在加载 token…" />
+      <div v-else class="token-table">
         <div class="token-head">
           <span>名称</span><span>token</span><span>过期时间</span><span /><span />
         </div>

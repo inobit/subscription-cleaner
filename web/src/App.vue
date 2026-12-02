@@ -18,6 +18,7 @@ import PreviewModal from './components/PreviewModal.vue';
 import SheetDialog from './components/SheetDialog.vue';
 import LogoutIcon from './components/LogoutIcon.vue';
 import CopyButton from './components/CopyButton.vue';
+import LoadingBlock from './components/LoadingBlock.vue';
 import SunIcon from './components/SunIcon.vue';
 import MoonIcon from './components/MoonIcon.vue';
 
@@ -206,7 +207,7 @@ function showPreview(payload: { text: string; title: string; filename: string })
 
   <PreviewModal :open="previewOpen" :title="previewTitle" :text="previewText" :filename="previewFilename" @close="previewOpen = false" />
 
-  <div v-if="booting" class="boot-wrap"><span class="spinner" aria-hidden="true" />加载中…</div>
+  <LoadingBlock v-if="booting" full label="正在加载…" />
 
   <div v-else-if="!authed" class="login-wrap">
     <form class="card login" @submit.prevent="login">
