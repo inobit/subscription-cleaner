@@ -13,6 +13,7 @@ import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
 import { groupTargets } from '../targets';
+import { useSwipe } from '../swipe';
 
 const props = defineProps<{
   meta: any;
@@ -60,6 +61,8 @@ function referencesGroup(name: string, target: string, seen = new Set<string>())
 }
 
 /** 子组候选：排除自己与所有间接引用自己的组，避免成环 */
+const { openKey: swipeOpen, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
+
 const groupChoices = computed<SelectOption[]>(() => (props.meta.groups ?? [])
   .map((g: any) => String(g.name ?? ''))
   .filter((name: string) => name && name !== editing.value && !referencesGroup(name, String(editing.value ?? '')))
@@ -179,8 +182,11 @@ async function remove(): Promise<void> {
     <p class="note">拖动左侧手柄排序；filter 的实时匹配结果直接显示在该成员行内。</p>
     <div v-for="(m, i) in form.members" :key="i" class="drag-item">
       <div
-        class="edit-row" :class="{ dragging: dragIndex === i }"
+        class="edit-row member-row swipe-row" :class="{ dragging: dragIndex === i, open: swipeOpen === `member-${i}` }"
         :style="{ '--cols': 'filter' in m ? 3 : 1 }" @dragover.prevent @drop="dropMember(i)"
+        @touchstart="onTouchStart(`member-${i}`, $event)"
+        @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
+        @touchend="onTouchEnd(`member-${i}`, $event, $event.currentTarget as HTMLElement)"
       >
         <div class="row-head">
           <span class="head-handle" />
@@ -188,7 +194,7 @@ async function remove(): Promise<void> {
           <template v-if="'filter' in m"><span>exclude</span><span /></template>
           <span class="head-action" />
         </div>
-        <div class="row-controls">
+        <div class="row-controls swipe-target">
         <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = i" @dragend="dragIndex = null">⠿</span>
         <div class="fields">
           <template v-if="'node' in m">
@@ -212,8 +218,9 @@ async function remove(): Promise<void> {
 
           </template>
         </div>
-        <button class="mini-btn danger" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
+        <button class="mini-btn danger only-desktop" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
         </div>
+        <button class="swipe-delete only-mobile" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
       </div>
     </div>
     <div class="actions">

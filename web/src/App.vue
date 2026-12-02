@@ -53,12 +53,26 @@ function pathOf(key: TabKey): string {
   const seg = TAB_PATHS[key];
   return seg ? `/admin/${seg}` : '/admin';
 }
-const primaryTabs: TabKey[] = ['overview', 'proxies', 'profiles', 'groups'];
+const primaryTabs: TabKey[] = ['overview', 'profiles', 'groups', 'proxies'];
 
 const theme = ref<'dark' | 'light'>((localStorage.getItem('ui-theme') as 'dark' | 'light') || 'light');
+
+/** 图标包分浅色/深色两套，随主题切换 favicon 与 iOS 添加到主屏图标 */
+function applyThemeIcons(value: 'dark' | 'light'): void {
+  const setHref = (kind: string, href: string): void => {
+    const link = document.querySelector<HTMLLinkElement>(`link[data-icon="${kind}"]`);
+    if (link) link.href = href;
+  };
+  setHref('favicon', `/favicon-${value}.ico`);
+  setHref('apple-touch', `/apple-touch-icon-${value}.png`);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = value === 'dark' ? '#12151b' : '#f4f4f4';
+}
+
 watch(theme, (value) => {
   document.documentElement.dataset.theme = value;
   localStorage.setItem('ui-theme', value);
+  applyThemeIcons(value);
 }, { immediate: true });
 
 const authed = ref(false);
@@ -196,7 +210,10 @@ function showPreview(payload: { text: string; title: string; filename: string })
 
   <div v-else-if="!authed" class="login-wrap">
     <form class="card login" @submit.prevent="login">
-      <h1>配置管理</h1>
+      <div class="login-brand">
+        <img class="login-logo" :src="theme === 'dark' ? '/logo-dark.png' : '/logo-light.png'" alt="" width="40" height="40" />
+        <h1>配置管理</h1>
+      </div>
       <p class="muted">输入管理员密码登录</p>
       <input v-model="password" type="password" autocomplete="current-password" placeholder="管理员密码" />
       <div class="actions"><button type="submit" class="primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button></div>
@@ -205,7 +222,10 @@ function showPreview(payload: { text: string; title: string; filename: string })
 
   <div v-else class="shell">
     <aside class="sidebar">
-      <div class="brand">配置管理</div>
+      <div class="brand">
+        <img class="brand-logo" :src="theme === 'dark' ? '/logo-dark.png' : '/logo-light.png'" alt="" width="22" height="22" />
+        配置管理
+      </div>
       <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
       <div class="spacer" />
       <button :title="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'" @click="theme = theme === 'dark' ? 'light' : 'dark'">
@@ -226,7 +246,10 @@ function showPreview(payload: { text: string; title: string; filename: string })
     <nav v-if="navOpen" class="nav-drawer">
       <div class="nav-mask" @click="navOpen = false" />
       <aside>
-        <h2>全部页面</h2>
+        <div class="nav-brand">
+          <img class="brand-logo" :src="theme === 'dark' ? '/logo-dark.png' : '/logo-light.png'" alt="" width="22" height="22" />
+          配置管理
+        </div>
         <button v-for="t in tabs" :key="t.key" :class="{ active: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
         <div class="spacer" />
         <button @click="theme = theme === 'dark' ? 'light' : 'dark'">

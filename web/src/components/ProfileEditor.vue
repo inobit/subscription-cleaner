@@ -479,7 +479,7 @@ async function requestClose(): Promise<void> {
         <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
         <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
           <div
-            class="edit-row swipe-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r), open: swipeOpen === `rule-${i}` }"
+            class="edit-row rule-row swipe-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r), open: swipeOpen === `rule-${i}` }"
             :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)"
             @touchstart="onTouchStart(`rule-${i}`, $event)"
             @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"

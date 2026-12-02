@@ -353,7 +353,12 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 }
 .boot-wrap .spinner { width: 16px; height: 16px; }
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
-.login { width: min(380px, 100%); }
+.login { width: min(380px, 100%); text-align: center; }
+.login-brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
+.login-brand h1 { margin: 0; }
+.login-logo { display: block; border-radius: 10px; }
+.login .muted { margin-top: 0; }
+.login .actions { justify-content: center; }
 
 .sidebar { display: none; }
 .tabs { display: none; }
@@ -365,7 +370,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   background: var(--card); border-right: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 6px; overflow-y: auto; animation: slide-in-left .18s ease-out;
 }
-.nav-drawer h2 { margin: 0 0 10px; }
+.nav-drawer .nav-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; padding: 4px 10px 14px; }
 .nav-drawer button { display: flex; align-items: center; gap: 10px; text-align: left; }
 .nav-drawer button.active { background: var(--active-bg); }
 .nav-drawer .spacer { flex: 1; }
@@ -377,7 +382,8 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
     position: fixed; left: 0; top: 0; bottom: 0; width: 190px; padding: 18px 10px; z-index: 20;
     display: flex; flex-direction: column; gap: 5px; background: var(--card); border-right: 1px solid var(--line);
   }
-  .sidebar .brand { font-weight: 700; padding: 4px 10px 16px; }
+  .sidebar .brand { font-weight: 700; padding: 4px 10px 16px; display: flex; align-items: center; gap: 8px; }
+.brand-logo { border-radius: 6px; flex: 0 0 auto; }
   .sidebar button { display: flex; align-items: center; gap: 10px; text-align: left; background: transparent; border-color: transparent; }
   .sidebar button.active { background: var(--active-bg); }
   .sidebar .spacer { flex: 1; }
@@ -399,7 +405,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   }
   .bottom-nav button { flex: 1; background: transparent; border-color: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; }
   .bottom-nav button.active { background: var(--active-bg); }
-    .bottom-nav .label { font-size: 10px; }
+    .bottom-nav .label { font-size: 12px; }
   .drawer { width: 100vw; border-left: 0; }
 }
 
@@ -506,8 +512,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
     background: var(--card);
     position: relative;
     z-index: 1;
-    transition: margin-right .18s ease-out;
+    margin-right: var(--swipe-x, 0px);
+    width: calc(100% - var(--swipe-x, 0px));
+    transition: margin-right .26s cubic-bezier(.22,.61,.36,1), width .26s cubic-bezier(.22,.61,.36,1);
   }
+  .swipe-row.swiping .swipe-target { transition: none; }
   /* 展开时不位移内容（避免左侧文字被裁掉），改为让出右侧空间 */
   .swipe-row.open .swipe-target { margin-right: 60px; width: calc(100% - 60px); }
   .token-row.open .token-card-body { margin-right: 60px; width: calc(100% - 60px); }
@@ -524,32 +533,34 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 
 /* 移动端规则行：名称+类型 一行，内容+策略 一行，no-resolve 独占一行 */
 @media (max-width: 899px) {
-  .edit-row .row-head,
-  .edit-row .row-controls,
-  .edit-row.has-nr .row-head,
-  .edit-row.has-nr .row-controls {
+  .edit-row.rule-row .row-head,
+  .edit-row.rule-row .row-controls,
+  .edit-row.rule-row.has-nr .row-head,
+  .edit-row.rule-row.has-nr .row-controls {
     grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px;
     row-gap: 6px;
   }
+  /* 策略组成员：卡片内容单行，删除按钮靠左滑 */
+  .edit-row.member-row .row-controls {
+    grid-template-columns: 24px repeat(var(--cols, 1), minmax(0, 1fr));
+  }
   /* 名称 / 类型 → 第一行；内容 / 策略 → 第二行 */
-  .edit-row .row-head > :nth-child(2),
-  .edit-row .row-controls .fields > :nth-child(1) { grid-column: 2; grid-row: 1; }
-  .edit-row .row-head > :nth-child(3),
-  .edit-row .row-controls .fields > :nth-child(2) { grid-column: 3; grid-row: 1; }
-  .edit-row .row-head > :nth-child(4),
-  .edit-row .row-controls .fields > :nth-child(3) { grid-column: 2; grid-row: 2; }
-  .edit-row .row-head > :nth-child(5),
-  .edit-row .row-controls .fields > :nth-child(4) { grid-column: 3; grid-row: 2; }
+  .edit-row.rule-row .row-head > :nth-child(2),
+  .edit-row.rule-row .row-controls .fields > :nth-child(1) { grid-column: 2; grid-row: 1; }
+  .edit-row.rule-row .row-head > :nth-child(3),
+  .edit-row.rule-row .row-controls .fields > :nth-child(2) { grid-column: 3; grid-row: 1; }
+  .edit-row.rule-row .row-head > :nth-child(4),
+  .edit-row.rule-row .row-controls .fields > :nth-child(3) { grid-column: 2; grid-row: 2; }
+  .edit-row.rule-row .row-head > :nth-child(5),
+  .edit-row.rule-row .row-controls .fields > :nth-child(4) { grid-column: 3; grid-row: 2; }
   /* no-resolve 独占第三行（只在支持的行出现） */
-  .edit-row .row-head > :nth-child(6),
-  .edit-row .row-controls .fields > :nth-child(5) { grid-column: 2 / 4; grid-row: 3; justify-self: start; }
+  .edit-row.rule-row .row-head > :nth-child(6),
+  .edit-row.rule-row .row-controls .fields > :nth-child(5) { grid-column: 2 / 4; grid-row: 3; justify-self: start; }
   /* 标签行在移动端隐藏：两列排布下标与控件行高对不齐，靠 placeholder / aria-label 辨识 */
   .edit-row .row-head { display: none; }
   /* 手柄与删除按钮跨行贴边 */
-  .edit-row .row-head > :first-child,
-  .edit-row .row-controls > :first-child { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
-  .edit-row .row-head > :last-child,
-  .edit-row .row-controls > :last-child { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+  .edit-row.rule-row .row-head > :first-child,
+  .edit-row.rule-row .row-controls > :first-child { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
 }
 
 /* 移动端规则集来源行：URL 独占一行，target 与预览在第二行 */
