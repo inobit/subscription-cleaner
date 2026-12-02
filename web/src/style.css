@@ -264,6 +264,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .node-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
 .node-row:hover { background: var(--btn-bg); }
 .node-row.disabled { opacity: .55; }
+.node-body { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -399,7 +400,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .link-token .prefix { flex: 1 1 auto; }
   .link-row { gap: 6px; }
   .link-token { min-height: 36px; padding: 0 8px; }
-  .link-token input { font-size: 11px; }
+  .link-token input { font-size: 16px; }
   .shell { padding-bottom: 88px; }
   .bottom-nav {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
@@ -520,9 +521,14 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
     transition: margin-right .26s cubic-bezier(.22,.61,.36,1), width .26s cubic-bezier(.22,.61,.36,1);
   }
   .swipe-row.swiping .swipe-target { transition: none; }
+  /* 节点行内边距 10/12，删除按钮跟随内边距，避免露出红边 */
+  .node-row > .swipe-delete { top: 10px; right: 12px; bottom: 10px; width: 52px; }
   /* 展开时不位移内容（避免左侧文字被裁掉），改为让出右侧空间 */
   .swipe-row.open .swipe-target { margin-right: 60px; width: calc(100% - 60px); }
   .token-row.open .token-card-body { margin-right: 60px; width: calc(100% - 60px); }
+  /* 节点行按 flex 撑满，宽度交给 flex 处理，不套用上面的 calc */
+  .node-row .swipe-target { width: auto; flex: 1 1 auto; }
+  .node-row.open .swipe-target { width: auto; margin-right: 60px; }
   .swipe-delete {
     position: absolute; top: 8px; right: 8px; bottom: 8px; width: 56px;
     align-items: center; justify-items: center;
@@ -579,4 +585,12 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .ruleset-source .row-controls > .fields > :nth-child(1) { grid-column: 2 / 5; grid-row: 1; }
   .ruleset-source .row-controls > .fields > :nth-child(2) { grid-column: 2; grid-row: 2; }
   .ruleset-source .row-controls > .mini-btn { grid-column: 3 / 5; grid-row: 2; justify-self: end; }
+}
+
+/* iOS Safari 聚焦小于 16px 的表单控件会自动放大页面：移动端统一 16px 避免缩放 */
+@media (max-width: 899px) {
+  input, select, textarea,
+  input.mono, select.mono, textarea.mono,
+  .edit-row input, .edit-row select, .edit-row textarea,
+  .link-token input { font-size: 16px; }
 }

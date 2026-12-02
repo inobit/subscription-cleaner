@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import NodeEditor from './NodeEditor.vue';
 import TrashIcon from './TrashIcon.vue';
 import BoltIcon from './BoltIcon.vue';
+import { useSwipe } from '../swipe';
 import SourceEditor from './SourceEditor.vue';
 import { api, del, post, put } from '../api';
 import { askConfirm, toast } from '../notify';
@@ -27,6 +28,7 @@ const syncing = ref(false);
 /** 本次会话内测速结果，优先于库里的 lastTest */
 const session = ref<Record<number, { text: string; className: string }>>({});
 const testingIds = ref<Record<number, boolean>>({});
+const { openKey: swipeOpen, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
 /** 组/全局测速时只让对应按钮转圈，行内按钮只在测到该行时转 */
 const groupTesting = ref<Record<string, boolean>>({});
 
@@ -264,10 +266,14 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
         <div class="node-rows">
           <div
             v-for="node in group.nodes" :key="node.id"
-            class="node-row" :class="{ disabled: !node.enabled }"
+            class="node-row swipe-row" :class="{ disabled: !node.enabled, open: swipeOpen === `node-${node.id}` }"
             role="button" tabindex="0"
             @click="openNode(node)" @keydown.enter="openNode(node)"
+            @touchstart="onTouchStart(`node-${node.id}`, $event)"
+            @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
+            @touchend="onTouchEnd(`node-${node.id}`, $event, $event.currentTarget as HTMLElement)"
           >
+            <div class="node-body swipe-target">
             <span class="node-main">
               <span class="node-name">{{ node.data.name || `#${node.id}` }}</span>
               <span class="node-sub mono">{{ summaryOf(node) }}</span>
@@ -283,7 +289,9 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
               class="icon" :class="{ spinning: testingIds[node.id] }" :disabled="testingIds[node.id]"
               title="测试该节点连通性" @click.stop="testNode(node)"
             ><BoltIcon /></button>
-            <button class="mini-btn danger" title="删除节点" @click.stop="removeNode(node)"><TrashIcon /></button>
+            <button class="mini-btn danger only-desktop" title="删除节点" @click.stop="removeNode(node)"><TrashIcon /></button>
+            </div>
+            <button class="swipe-delete only-mobile" title="删除节点" @click.stop="removeNode(node)"><TrashIcon /></button>
           </div>
           <p v-if="!group.nodes.length" class="empty">
             {{ group.tag ? '该节点源暂无节点，点「同步」拉取。' : '还没有手动节点。' }}
