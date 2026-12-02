@@ -8,7 +8,7 @@ import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
 import { formatTime } from '../time';
 import { api, post } from '../api';
-import { statusOf, type ImpactMap } from '../impact';
+import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
 import { rulesetTargetList } from '../targets';
 
@@ -226,7 +226,7 @@ async function remove(): Promise<void> {
     @close="close" @delete="remove" @save="save"
   >
     <div class="two">
-      <label>slug<input v-model="form.slug" class="mono" /></label>
+      <label>slug<input v-model="form.slug" class="mono" placeholder="小写字母 / 数字 / - _ ." :class="{ 'bad-field': hasIssue(impact, 'ruleset', editing, 'slug') }" /></label>
     <p class="note">slug 是配置里的引用名：rule-providers 的键、/rules/&lt;slug&gt;.ext 的路径、base 里 <span class="mono">rule-set:&lt;slug&gt;</span>；名称仅用于界面展示。</p>
       <label>名称<input v-model="form.name" /></label>
     </div>

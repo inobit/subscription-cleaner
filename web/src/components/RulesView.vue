@@ -129,7 +129,7 @@ async function remove(): Promise<void> {
     :impact="statusOf(impact, 'rule', editing)" :impact-key="`rule:${editing ?? ''}`"
     @close="close" @delete="remove" @save="save"
   >
-    <label>slug<input v-model="form.slug" class="mono" /></label>
+    <label>slug<input v-model="form.slug" class="mono" placeholder="小写字母 / 数字 / - _ ." :class="{ 'bad-field': hasIssue(impact, 'rule', editing, 'slug') }" /></label>
     <label>名称<input v-model="form.name" /></label>
     <label>类型<select v-model="form.type" @change="form.value = ''"><option v-for="t in RULE_TYPES" :key="t.value" :value="t.value">{{ t.value === 'final' ? 'MATCH / FINAL' : ruleTypeLabel(t.value) }}</option></select></label>
     <label v-if="isRulesetType">规则集<select v-model="form.value" class="mono"><option value=""></option><option v-for="o in rulesetOptions" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>

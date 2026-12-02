@@ -2,6 +2,7 @@ import type { Meta } from './types.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { baseRuleSetRefs } from './base-refs.ts';
+import { slugProblem } from './slug.ts';
 import { standardRuleTargets } from './targets.ts';
 import { validateProfileForTarget } from './profile-check.ts';
 
@@ -132,8 +133,11 @@ function ownProblems(meta: Meta): ImpactMap {
     result[entityKey('group', group.name)] ??= { ok: true, reasons: [], issues: [] };
   }
 
+  const seenSlugs = new Map<string, number>();
   for (const rs of meta.rulesets) {
-    if (!rs.slug) put('ruleset', rs.slug, 'slug 不能为空', 'slug');
+    const problem = slugProblem(rs.slug);
+    if (problem) put('ruleset', rs.slug, problem, 'slug');
+    if (rs.slug) seenSlugs.set(rs.slug, (seenSlugs.get(rs.slug) ?? 0) + 1);
     if (!rs.sources.length) put('ruleset', rs.slug, '没有可用源', 'sources');
     else if (!targetFeasible(rs.sources, 'mihomo') && !targetFeasible(rs.sources, 'loon')) {
       put('ruleset', rs.slug, '两端都没有可用源', 'sources');
@@ -141,7 +145,15 @@ function ownProblems(meta: Meta): ImpactMap {
     result[entityKey('ruleset', rs.slug)] ??= { ok: true, reasons: [], issues: [] };
   }
 
+  for (const [slug, count] of seenSlugs) {
+    if (count > 1) put('ruleset', slug, `规则集 slug「${slug}」重复，引用会指向同一个 provider`, 'slug');
+  }
+
+  const seenRuleSlugs = new Map<string, number>();
   for (const rule of meta.rules ?? []) {
+    const problem = slugProblem(rule.slug);
+    if (problem) put('rule', rule.slug, problem, 'slug');
+    if (rule.slug) seenRuleSlugs.set(rule.slug, (seenRuleSlugs.get(rule.slug) ?? 0) + 1);
     if (!rule.slug || !rule.value) put('rule', rule.slug, 'slug 和值不能为空', rule.slug ? 'value' : 'slug');
     if (!canUseType(rule.type, 'mihomo', true) && !canUseType(rule.type, 'loon', true)) {
       put('rule', rule.slug, `类型 ${rule.type} 不被支持`, 'type');
@@ -156,6 +168,9 @@ function ownProblems(meta: Meta): ImpactMap {
       put('rule', rule.slug, `默认策略组 ${rule.defaultPolicy} 不存在`, 'defaultPolicy');
     }
     result[entityKey('rule', rule.slug)] ??= { ok: true, reasons: [], issues: [] };
+  }
+  for (const [slug, count] of seenRuleSlugs) {
+    if (count > 1) put('rule', slug, `标准规则 slug「${slug}」重复`, 'slug');
   }
 
   for (const profile of meta.profiles) {
@@ -277,7 +292,8 @@ export function lightValidate(meta: Meta, keys?: string[]): string[] {
     if (keys && !keys.includes(key)) continue;
     for (const issue of status.issues) {
       if (structural.has(issue.reason) || issue.reason.startsWith('类型 ')
-        || issue.reason.startsWith('远程规则 tag') || issue.reason.includes('在 Loon 需要名称')) {
+        || issue.reason.startsWith('远程规则 tag') || issue.reason.includes('在 Loon 需要名称')
+        || issue.fieldPath === 'slug') {
         problems.push(`${entityLabel(key)}: ${issue.reason}`);
       }
     }
