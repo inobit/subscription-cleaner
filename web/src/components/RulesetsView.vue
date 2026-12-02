@@ -227,6 +227,7 @@ async function remove(): Promise<void> {
   >
     <div class="two">
       <label>slug<input v-model="form.slug" class="mono" /></label>
+    <p class="note">slug 是配置里的引用名：rule-providers 的键、/rules/&lt;slug&gt;.ext 的路径、base 里 <span class="mono">rule-set:&lt;slug&gt;</span>；名称仅用于界面展示。</p>
       <label>名称<input v-model="form.name" /></label>
     </div>
     <label>behavior<select v-model="form.behavior"><option>classical</option><option>domain</option><option>ipcidr</option></select></label>

@@ -4,6 +4,7 @@ import { expandGroups } from './groups.ts';
 import { collectRuleDependencies, resolveRule } from './rules.ts';
 import { rankedSources } from '../meta/rule-sources.ts';
 import { configNodeExtra, mergeMihomoNode } from './extra.ts';
+import { baseRuleSetRefs } from '../meta/base-refs.ts';
 
 const OWNED_KEYS = ['proxies', 'proxy-groups', 'rule-providers', 'rules'];
 
@@ -63,6 +64,8 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
   const groups = expandGroups(nodes, allGroups, selected, 'mihomo', report);
   const rulesetByName = new Map(allRulesets.map((r) => [r.slug, r]));
   const usedSlugs = new Set<string>(deps.rulesets);
+  // base 里用 rule-set:<slug> 引用的规则集（fake-ip-filter / nameserver-policy 等）也要出 provider
+  for (const slug of baseRuleSetRefs(profile.base)) usedSlugs.add(slug);
 
   const rules: string[] = [];
   for (const entry of profile.rules) {

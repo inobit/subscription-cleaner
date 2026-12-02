@@ -3,6 +3,7 @@ import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from './targets.ts';
 import { loonTagConflicts } from './rule-tags.ts';
+import { validateBaseRuleSets } from './base-refs.ts';
 
 export interface ValidationIssue {
   fieldPath: string;
@@ -69,6 +70,9 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   else if (finals[finals.length - 1].i !== visible[visible.length - 1].i) {
     add('兜底规则（MATCH / FINAL）必须放在最后一条', 'rules[].final');
   }
+
+  // base 里 rule-set:<slug> 的引用同样要能解析到规则集
+  for (const baseIssue of validateBaseRuleSets(meta, profile)) add(baseIssue.reason, baseIssue.fieldPath);
 
   // Loon: [Remote Rule] 的 tag 来自名称，因此规则集行必填且互不重复
   for (const conflict of loonTagConflicts(meta, profile)) {

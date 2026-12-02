@@ -1,6 +1,7 @@
 import type { Meta } from './types.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
+import { baseRuleSetRefs } from './base-refs.ts';
 import { standardRuleTargets } from './targets.ts';
 import { validateProfileForTarget } from './profile-check.ts';
 
@@ -72,6 +73,8 @@ function dependencies(meta: Meta): Map<string, Set<string>> {
       if (policy && !BUILTINS.has(policy)) add(key, entityKey('group', policy));
     };
     for (const selected of profile.groups) add(key, entityKey('group', selected.group));
+    // base 里 rule-set:<slug> 的引用同样是依赖
+    for (const slug of baseRuleSetRefs(profile.base)) add(key, entityKey('ruleset', slug));
     for (const local of profile.localGroups ?? []) {
       for (const member of local.members) {
         if ('group' in member) add(key, entityKey('group', member.group));

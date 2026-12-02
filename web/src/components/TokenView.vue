@@ -71,7 +71,7 @@ async function copy(value: string): Promise<void> {
 
     <div class="card">
       <h2>创建 API token</h2>
-      <p class="note">用于全部管理 API（含新增 / 修改节点），Bearer 或 ?token= 均可；静态 AUTH_TOKEN 继续兼容。</p>
+      <p class="note">用于全部管理 API（含新增 / 修改节点），Bearer 或 ?token= 均可。</p>
       <div class="two">
         <label>名称<input v-model="label" placeholder="例如：家里 Loon" /></label>
         <label>有效期<select v-model="lifetime">
