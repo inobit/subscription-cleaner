@@ -7,6 +7,7 @@ import { validateProfileForTarget } from '../core/meta/profile-check.ts';
 import { affectedByChange, changedKeys, computeImpact, lightValidate } from '../core/meta/impact.ts';
 import { feasibilityMap, targetFeasible } from '../core/meta/rule-sources.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
+import { collectRuleDependencies } from '../core/render/rules.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
 import { loadRenderNodes, syncAllSources, syncSource } from '../services/node-sync.ts';
 import { parseProxyUri } from '../core/parser/uri.ts';
@@ -445,6 +446,34 @@ export function createAdminRouter(): Hono {
       ? nodes.filter((n) => ['vless', 'hysteria2', 'hy2'].includes(String(n.type).toLowerCase()))
       : nodes;
     return c.json({ names: visible.map((n) => n.name) });
+  });
+
+  /** 每个配置实际进入产出的数量（规则 / 策略组 / 规则集），供列表与概览展示 */
+  admin.get('/profile-summaries', async (c) => {
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const meta = await store.getMeta();
+    const summaries: Record<string, { target: string; rules: number; groups: number; rulesets: number }> = {};
+    if (!meta) return c.json({ summaries });
+
+    const byName = new Map<string, any>([
+      ...meta.groups.map((g: any) => [String(g.name), g] as [string, any]),
+      ...meta.profiles.flatMap((p: any) => (p.localGroups ?? []).map((g: any) => [String(g.name), g] as [string, any])),
+    ]);
+    for (const profile of meta.profiles) {
+      const deps = collectRuleDependencies(profile, meta, profile.target);
+      const groups = new Set(deps.groups);
+      const stack = [...groups];
+      while (stack.length) {
+        const group = byName.get(stack.pop()!);
+        for (const member of group?.members ?? []) {
+          const child = 'group' in member ? String(member.group) : '';
+          if (child && !groups.has(child)) { groups.add(child); stack.push(child); }
+        }
+      }
+      const rules = profile.rules.filter((r: any) => !r.only || r.only.includes(profile.target)).length;
+      summaries[profile.name] = { target: profile.target, rules, groups: groups.size, rulesets: deps.rulesets.length };
+    }
+    return c.json({ summaries });
   });
 
   admin.post('/preview', async (c) => {

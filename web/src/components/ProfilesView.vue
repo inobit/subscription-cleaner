@@ -4,6 +4,7 @@ import ProfileEditor from './ProfileEditor.vue';
 import { api } from '../api';
 import { toast } from '../notify';
 import { statusOf, type ImpactMap } from '../impact';
+import { profileSummary } from '../summary';
 
 const emit = defineEmits<{
   (e: 'preview', payload: { text: string; title: string; filename: string }): void;
@@ -11,6 +12,7 @@ const emit = defineEmits<{
 
 const props = defineProps<{
   meta: any;
+  summaries?: Record<string, { rules: number; groups: number; rulesets: number }>;
   save: (meta: any) => Promise<void>;
   impact?: ImpactMap;
   token?: string;
@@ -24,7 +26,9 @@ const items = computed(() => (props.meta.profiles ?? []).map((p: any) => {
     key: String(p.name),
     profile: p,
     title: p.name,
-    summary: `${p.target} · ${(p.rules ?? []).length} 条规则 · ${(p.groups ?? []).length} 个选组`,
+    summary: props.summaries?.[p.name]
+      ? `${p.target} · ${props.summaries[p.name].rules} 条规则 · ${props.summaries[p.name].groups} 个策略组 · ${props.summaries[p.name].rulesets} 个规则集`
+      : profileSummary(p, props.meta),
     badges: [
       p.target === 'mihomo' ? 'MATCH' : 'FINAL',
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),

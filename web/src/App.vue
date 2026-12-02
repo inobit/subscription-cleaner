@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ApiError, api, post, put } from './api';
 import { toast } from './notify';
 import { statusOf, type ImpactMap } from './impact';
+import { profileSummary } from './summary';
 import GroupsView from './components/GroupsView.vue';
 import RulesetsView from './components/RulesetsView.vue';
 import ProfilesView from './components/ProfilesView.vue';
@@ -68,6 +69,8 @@ const tab = ref<TabKey>(tabFromLocation());
 const navOpen = ref(false);
 const meta = ref<any>({ groups: [], rulesets: [], rules: [], profiles: [] });
 const impact = ref<ImpactMap>({});
+/** 每个配置实际进入产出的数量，后端算好（规则依赖闭包） */
+const summaries = ref<Record<string, { target: string; rules: number; groups: number; rulesets: number }>>({});
 const profilesRef = ref<InstanceType<typeof ProfilesView> | null>(null);
 const previewOpen = ref(false);
 const previewTitle = ref('');
@@ -78,9 +81,12 @@ const readToken = computed(() => linkToken.value);
 const currentLabel = computed(() => tabs.find((t) => t.key === tab.value)?.label ?? '');
 
 async function load(): Promise<void> {
-  const [nextMeta, nextImpact] = await Promise.all([api<any>('/meta'), api<any>('/impact')]);
+  const [nextMeta, nextImpact, nextSummary] = await Promise.all([
+    api<any>('/meta'), api<any>('/impact'), api<any>('/profile-summaries'),
+  ]);
   meta.value = nextMeta;
   impact.value = nextImpact.impact ?? {};
+  summaries.value = nextSummary.summaries ?? {};
   authed.value = true;
 }
 
@@ -233,7 +239,7 @@ function showPreview(payload: { text: string; title: string; filename: string })
         <div class="grid">
           <div v-for="p in meta.profiles ?? []" :key="p.name" class="card">
             <h2>{{ p.name }}</h2>
-            <p class="muted">{{ p.target }} · {{ p.rules?.length ?? 0 }} 条规则 · {{ p.groups?.length ?? 0 }} 个选组</p>
+            <p class="muted">{{ summaries[p.name] ? `${summaries[p.name].target} · ${summaries[p.name].rules} 条规则 · ${summaries[p.name].groups} 个策略组 · ${summaries[p.name].rulesets} 个规则集` : profileSummary(p, meta) }}</p>
             <div v-if="statusOf(impact, 'profile', p.name) && !statusOf(impact, 'profile', p.name)!.ok" class="badges">
               <span class="badge impact" :title="statusOf(impact, 'profile', p.name)!.reasons.join('；')">待校验</span>
             </div>
@@ -258,7 +264,7 @@ function showPreview(payload: { text: string; title: string; filename: string })
       <GroupsView v-else-if="tab === 'groups'" :meta="meta" :save="saveMeta" :impact="impact" />
       <RulesetsView v-else-if="tab === 'rulesets'" :meta="meta" :save="saveMeta" :impact="impact" />
       <RulesView v-else-if="tab === 'rules'" :meta="meta" :save="saveMeta" :impact="impact" />
-      <ProfilesView v-else-if="tab === 'profiles'" ref="profilesRef" :meta="meta" :save="saveMeta" :impact="impact" :token="readToken" @preview="showPreview" />
+      <ProfilesView v-else-if="tab === 'profiles'" ref="profilesRef" :meta="meta" :save="saveMeta" :impact="impact" :token="readToken" :summaries="summaries" @preview="showPreview" />
       <NodesView v-else-if="tab === 'proxies'" />
       <SettingsView v-else-if="tab === 'settings'" />
     </main>
