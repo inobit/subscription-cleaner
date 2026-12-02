@@ -6,6 +6,7 @@ import BoltIcon from './BoltIcon.vue';
 import SourceEditor from './SourceEditor.vue';
 import { api, del, post, put } from '../api';
 import { askConfirm, toast } from '../notify';
+import { formatTime } from '../time';
 
 interface StoredNode {
   id: number;
@@ -242,7 +243,7 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
           <div class="group-title">
             <strong>{{ group.label }}</strong>
             <span class="badge">{{ group.nodes.length }}</span>
-            <span v-if="group.sync" class="note mono">同步于 {{ new Date(group.sync.at).toLocaleString() }}</span>
+            <span v-if="group.sync" class="note mono">同步于 {{ formatTime(group.sync.at) }}</span>
             <span v-if="group.tag && !group.enabled" class="badge">已停用</span>
           </div>
           <div class="group-actions">

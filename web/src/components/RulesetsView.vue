@@ -6,6 +6,7 @@ import EyeIcon from './EyeIcon.vue';
 import EntityList from './EntityList.vue';
 import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
+import { formatTime } from '../time';
 import { api, post } from '../api';
 import { statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
@@ -76,11 +77,9 @@ const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
 }));
 const MODE_LABEL: Record<string, string> = { passthrough: '原格式', convert: '转换', extract: '抽取' };
 
-function pad(n: number): string { return String(n).padStart(2, '0'); }
+/** 取源记录时间，统一 yyyy/mm/dd hh:MM:ss */
 function stamp(ms?: number): string {
-  if (!ms) return '—';
-  const d = new Date(ms);
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return formatTime(ms);
 }
 
 /** 该集最近的一条记录（多个目标格式取最新） */

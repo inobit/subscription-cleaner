@@ -132,10 +132,6 @@ export function createAdminRouter(): Hono {
   // 节点源不再要求指定协议：内容按 Clash YAML / 分享链接 / base64 自动识别
   const validSource = (s: any): boolean =>
     Boolean(s && typeof s.tag === 'string' && s.tag && typeof s.url === 'string' && s.url);
-  const validProxy = (p: any): boolean =>
-    typeof p === 'string'
-      ? /^(vless|hysteria2|hy2|trojan|ss):\/\//i.test(p.trim())
-      : Boolean(p && typeof p === 'object' && p.name && p.type && p.server && p.port);
 
   admin.get('/sources', async (c) => c.json({ sources: await store(c).getSources() }));
   admin.post('/sources', async (c) => {
@@ -225,28 +221,8 @@ export function createAdminRouter(): Hono {
     return c.json({ results: await syncAllSources(store) });
   });
 
-  admin.get('/proxies', async (c) => c.json({ proxies: await store(c).getProxies() }));
-  admin.get('/proxies/items', async (c) => c.json({ items: await store(c).listProxiesWithIds() }));
-  admin.post('/proxies', async (c) => {
-    const proxy = await c.req.json().catch(() => null) as any;
-    if (!validProxy(proxy)) return c.json({ error: '节点必须是对象或非空分享链接' }, 400);
-    const id = await store(c).addProxy(proxy);
-    return c.json({ ok: true, id }, 201);
-  });
-  admin.put('/proxies/:id', async (c) => {
-    const id = Number(c.req.param('id'));
-    const proxy = await c.req.json().catch(() => null) as any;
-    if (!Number.isInteger(id) || !validProxy(proxy)) return c.json({ error: 'id 或节点内容非法' }, 400);
-    if (!(await store(c).updateProxy(id, proxy))) return c.json({ error: `节点不存在: ${id}` }, 404);
-    return c.json({ ok: true });
-  });
-  admin.delete('/proxies/:id', async (c) => {
-    const id = Number(c.req.param('id'));
-    if (!Number.isInteger(id) || !(await store(c).deleteProxy(id))) return c.json({ error: `节点不存在: ${id}` }, 404);
-    return c.json({ ok: true });
-  });
   /** 分享链接 → 节点对象（与后端聚合走同一套解析器，避免前端重复实现导致丢字段） */
-  admin.post('/proxies/parse', async (c) => {
+  admin.post('/nodes/parse', async (c) => {
     const body = await c.req.json().catch(() => ({})) as { link?: string };
     const link = String(body.link ?? '').trim();
     if (!link) return c.json({ error: '链接为空' }, 400);
@@ -256,17 +232,11 @@ export function createAdminRouter(): Hono {
   });
 
   /** 节点对象 → 分享链接（与解析器互为逆运算；协议表达不了时返回 400） */
-  admin.post('/proxies/link', async (c) => {
+  admin.post('/nodes/link', async (c) => {
     const body = await c.req.json().catch(() => ({})) as { node?: Record<string, unknown> };
     const link = toShareLink(body.node as any);
     if (!link) return c.json({ error: '该节点无法用分享链接完整表达' }, 400);
     return c.json({ link });
-  });
-
-  admin.put('/proxies', async (c) => {
-    const body = await c.req.json() as { proxies: Parameters<D1ConfigStore['saveProxies']>[0] };
-    await store(c).saveProxies(body.proxies ?? []);
-    return c.json({ ok: true });
   });
 
   const listApiTokens = async (c: any) => c.json({

@@ -25,7 +25,8 @@ const form = reactive(blank());
 const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
 const open = ref(false);
-const previews = reactive<Record<number, string>>({});
+interface FilterPreview { total: number; matched: number; names: string[] }
+const previews = reactive<Record<number, FilterPreview>>({});
 const dragIndex = ref<number | null>(null);
 
 const refCount = (name: string): number =>
@@ -81,14 +82,18 @@ function dropMember(index: number): void {
   dragIndex.value = null;
 }
 
+/** 正则匹配预览：列出全部命中的节点名（节点取自 nodes 表） */
 async function preview(index: number): Promise<void> {
   const m = form.members[index];
   if (!m?.filter) return;
   try {
     const res = await post<any>('/preview', { scope: 'filter', include: m.filter.include, exclude: m.filter.exclude });
-    if (res.matched === 0) toast.warn('没有匹配到任何节点，请检查 include / exclude 正则');
-    else toast.info(`命中 ${res.matched}/${res.total}：${(res.names ?? []).slice(0, 5).join(', ')}`);
-  } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+    previews[index] = { total: Number(res.total ?? 0), matched: Number(res.matched ?? 0), names: res.names ?? [] };
+    if (!res.matched) toast.warn('没有匹配到任何节点，请检查 include / exclude 正则');
+  } catch (e) {
+    delete previews[index];
+    toast.error(e instanceof Error ? e.message : String(e));
+  }
 }
 
 async function save(): Promise<void> {
@@ -170,7 +175,12 @@ async function remove(): Promise<void> {
             <input v-model="m.filter.include" class="mono" placeholder="(?i)^master.*(港|HK)" aria-label="include" title="include 正则" />
             <input v-model="m.filter.exclude" class="mono" placeholder="中转" aria-label="exclude" title="exclude 正则" />
             <button class="mini-btn" title="实时匹配" @click="preview(i)"><SearchIcon /></button>
-            <p v-if="previews[i]" class="member-preview mono">{{ previews[i] }}</p>
+            <div v-if="previews[i]" class="member-preview">
+              <div class="muted">匹配 {{ previews[i].matched }}/{{ previews[i].total }} 个节点</div>
+              <ul class="preview-list mono">
+                <li v-for="name in previews[i].names" :key="name">{{ name }}</li>
+              </ul>
+            </div>
           </template>
         </div>
         <button class="mini-btn danger" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>

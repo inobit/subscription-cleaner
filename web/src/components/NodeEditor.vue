@@ -57,7 +57,7 @@ const dirty = computed(() => JSON.stringify(form) !== snapshot.value
 /** 单条节点（对象或分享链接）→ 节点对象；解析走服务端同一套解析器 */
 async function toNode(data: any): Promise<Record<string, any>> {
   if (data && typeof data === 'object') return JSON.parse(JSON.stringify(data));
-  const res = await post<{ node: Record<string, any> }>('/proxies/parse', { link: String(data ?? '') });
+  const res = await post<{ node: Record<string, any> }>('/nodes/parse', { link: String(data ?? '') });
   return res.node;
 }
 
@@ -257,7 +257,7 @@ async function switchToLink(): Promise<void> {
     return;
   }
   try {
-    const res = await post<{ link: string }>('/proxies/link', { node });
+    const res = await post<{ link: string }>('/nodes/link', { node });
     link.value = res.link;
     linkSnapshot.value = res.link;
   } catch {

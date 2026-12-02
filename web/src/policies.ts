@@ -6,18 +6,24 @@ export interface PolicyOption {
   label: string;
 }
 
+/** support 为空表示两端通用，标签里不再标注 target */
 const BUILTIN_POLICIES = [
-  { value: 'DIRECT', support: 'mihomo / Loon' },
-  { value: 'REJECT', support: 'mihomo / Loon' },
+  { value: 'DIRECT', support: '' },
+  { value: 'REJECT', support: '' },
   { value: 'REJECT-IMG', support: 'Loon' },
   { value: 'REJECT-DICT', support: 'Loon' },
-  { value: 'REJECT-DROP', support: 'mihomo / Loon' },
+  { value: 'REJECT-DROP', support: '' },
   { value: 'REJECT-ARRAY', support: 'Loon' },
 ] as const;
 
 export function builtinsForTarget(target?: PolicyTarget): ReadonlyArray<{ value: string; support: string }> {
   if (!target) return BUILTIN_POLICIES;
-  return BUILTIN_POLICIES.filter((b) => b.support.includes(target === 'mihomo' ? 'mihomo' : 'Loon'));
+  return BUILTIN_POLICIES.filter((b) => !b.support || b.support.includes(target === 'mihomo' ? 'mihomo' : 'Loon'));
+}
+
+/** 内置策略标签：通用策略只显示名字，端特有才标注 target */
+function builtinLabel(builtin: { value: string; support: string }): string {
+  return builtin.support ? `${builtin.value}（${builtin.support}）` : builtin.value;
 }
 
 export function policyOptions(groupNames: string[], nodeNames: string[] = [], includeNodes = false, target?: PolicyTarget): PolicyOption[] {
@@ -30,7 +36,7 @@ export function policyOptions(groupNames: string[], nodeNames: string[] = [], in
   };
   for (const name of groupNames) add(name, name);
   if (includeNodes) for (const name of nodeNames) add(name, `节点 ${name}`);
-  for (const builtin of builtinsForTarget(target)) add(builtin.value, `${builtin.value}（${builtin.support}）`);
+  for (const builtin of builtinsForTarget(target)) add(builtin.value, builtinLabel(builtin));
   return options;
 }
 
@@ -42,4 +48,4 @@ export function withCurrent(options: PolicyOption[], current: string): PolicyOpt
 }
 
 export const builtinOptions = (target?: PolicyTarget): PolicyOption[] =>
-  builtinsForTarget(target).map((b) => ({ value: b.value, label: `${b.value}（${b.support}）` }));
+  builtinsForTarget(target).map((b) => ({ value: b.value, label: builtinLabel(b) }));

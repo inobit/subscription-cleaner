@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { createToken, listTokens, revokeApiToken, type TokenInfo } from '../api';
 import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
+import { formatTime } from '../time';
 
 const LIFETIMES = [
   { value: '1h', label: '1 小时' },
@@ -26,13 +27,9 @@ async function load(): Promise<void> {
 }
 onMounted(load);
 
-/** 过期时间固定为 yyyy/mm/dd hh:MM:ss，永不过期显示 Never */
+/** 过期时间统一格式，永不过期显示 Never */
 function formatExpiry(value?: string | null): string {
-  if (!value) return 'Never';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return 'Never';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return value ? formatTime(value, 'Never') : 'Never';
 }
 
 async function create(): Promise<void> {

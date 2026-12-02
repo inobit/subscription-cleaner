@@ -1,5 +1,5 @@
 import type { Meta, ProfileMeta, RuleSetMeta, GroupMeta } from '../core/meta/types.ts';
-import type { ManualProxyEntry, SubscriptionSource } from '../core/types.ts';
+import type { SubscriptionSource } from '../core/types.ts';
 
 /** nodes 表的一行（测试结果单独存，便于列表直接展示） */
 interface NodeRow {
@@ -72,11 +72,6 @@ export class D1ConfigStore {
     return rows.results.map((r: { data: string }) => JSON.parse(r.data) as SubscriptionSource);
   }
 
-  async listProxiesWithIds(): Promise<Array<{ id: number; data: ManualProxyEntry }>> {
-    const rows = await this.db.prepare('SELECT id, data FROM proxies ORDER BY id').all<{ id: number; data: string }>();
-    return rows.results.map((r) => ({ id: r.id, data: JSON.parse(r.data) as ManualProxyEntry }));
-  }
-
   async addSource(source: SubscriptionSource): Promise<void> {
     await this.db.prepare('INSERT OR REPLACE INTO sources (tag, data) VALUES (?, ?)')
       .bind(source.tag, JSON.stringify(source)).run();
@@ -93,39 +88,10 @@ export class D1ConfigStore {
     return (result.meta?.changes ?? 0) > 0;
   }
 
-  async addProxy(entry: ManualProxyEntry): Promise<number> {
-    await this.db.prepare('INSERT INTO proxies (data) VALUES (?)').bind(JSON.stringify(entry)).run();
-    const row = await this.db.prepare('SELECT MAX(id) AS id FROM proxies').first<{ id: number }>();
-    return Number(row?.id ?? 0);
-  }
-
-  async updateProxy(id: number, entry: ManualProxyEntry): Promise<boolean> {
-    const result = await this.db.prepare('UPDATE proxies SET data = ? WHERE id = ?')
-      .bind(JSON.stringify(entry), id).run();
-    return (result.meta?.changes ?? 0) > 0;
-  }
-
-  async deleteProxy(id: number): Promise<boolean> {
-    const result = await this.db.prepare('DELETE FROM proxies WHERE id = ?').bind(id).run();
-    return (result.meta?.changes ?? 0) > 0;
-  }
-
   async saveSources(sources: SubscriptionSource[]): Promise<void> {
     await this.db.batch([
       this.db.prepare('DELETE FROM sources'),
       ...sources.map((s) => this.db.prepare('INSERT INTO sources (tag, data) VALUES (?, ?)').bind(s.tag, JSON.stringify(s))),
-    ]);
-  }
-
-  async getProxies(): Promise<ManualProxyEntry[]> {
-    const rows = await this.db.prepare('SELECT data FROM proxies ORDER BY id').all<{ data: string }>();
-    return rows.results.map((r: { data: string }) => JSON.parse(r.data) as ManualProxyEntry);
-  }
-
-  async saveProxies(proxies: ManualProxyEntry[]): Promise<void> {
-    await this.db.batch([
-      this.db.prepare('DELETE FROM proxies'),
-      ...proxies.map((p) => this.db.prepare('INSERT INTO proxies (data) VALUES (?)').bind(JSON.stringify(p))),
     ]);
   }
 
