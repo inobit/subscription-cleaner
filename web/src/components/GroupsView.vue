@@ -8,7 +8,7 @@ import SearchIcon from './SearchIcon.vue';
 import TargetExtraEditor from './TargetExtraEditor.vue';
 import { post } from '../api';
 import { builtinOptions } from '../policies';
-import { withStaleOption } from '../reference-options';
+import { withStaleOption, type SelectOption } from '../reference-options';
 import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
@@ -44,6 +44,26 @@ function badMember(m: any, index: number): boolean {
   return hasIssue(props.impact, 'group', editing.value ?? form.name, 'members[].group', index)
     || ('group' in m && Boolean(m.group) && !(props.meta.groups ?? []).some((g: any) => g.name === m.group));
 }
+
+/** 该组是否（直接或间接）引用了当前编辑的组：引用它会形成环 */
+function referencesGroup(name: string, target: string, seen = new Set<string>()): boolean {
+  if (seen.has(name)) return false;
+  seen.add(name);
+  const group = (props.meta.groups ?? []).find((g: any) => g.name === name);
+  for (const member of group?.members ?? []) {
+    const child = 'group' in member ? String(member.group ?? '') : '';
+    if (!child) continue;
+    if (child === target) return true;
+    if (referencesGroup(child, target, seen)) return true;
+  }
+  return false;
+}
+
+/** 子组候选：排除自己与所有间接引用自己的组，避免成环 */
+const groupChoices = computed<SelectOption[]>(() => (props.meta.groups ?? [])
+  .map((g: any) => String(g.name ?? ''))
+  .filter((name: string) => name && name !== editing.value && !referencesGroup(name, String(editing.value ?? '')))
+  .map((name: string) => ({ value: name, label: name })));
 
 const items = computed(() => (props.meta.groups ?? []).map((g: any) => {
   const state = statusOf(props.impact, 'group', g.name);
@@ -175,7 +195,10 @@ async function remove(): Promise<void> {
             <input v-model="m.node" class="wide" placeholder="节点全名" aria-label="节点名" title="节点名" />
           </template>
           <template v-else-if="'group' in m">
-            <input v-model="m.group" class="wide" placeholder="组名" aria-label="子组" title="子组" :class="{ 'bad-field': badMember(m, i) }" />
+            <select v-model="m.group" class="wide" aria-label="子组" title="子组" :class="{ 'bad-field': badMember(m, i) }">
+              <option value="">选择策略组</option>
+              <option v-for="opt in withStaleOption(groupChoices, m.group, (v) => `旧值：${v}（会形成环，请更换）`)" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
           </template>
           <template v-else-if="'builtin' in m">
             <select v-model="m.builtin" class="wide" aria-label="内置策略" title="内置策略">
