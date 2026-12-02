@@ -98,6 +98,8 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
       type: 'http',
       url: ruleUrl(rulesBaseUrl, slug, picked.ext, token),
       interval: 86400,
+      // 本地缓存路径，与下发扩展名一致
+      path: `./rules/${slug}.${picked.ext}`,
       behavior: ruleset.behavior,
       format: picked.format,
     };
