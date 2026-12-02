@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { createToken, listTokens, revokeApiToken, type TokenInfo } from '../api';
+import { createToken, listTokens, post, revokeApiToken, type TokenInfo } from '../api';
 import TrashIcon from './TrashIcon.vue';
+import RotateIcon from './RotateIcon.vue';
 import { askConfirm, toast } from '../notify';
 import { formatTime } from '../time';
 
@@ -57,6 +58,22 @@ async function revoke(token: TokenInfo): Promise<void> {
   } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
 }
 
+/** 轮换：同一行换新 token，名称与有效期不变，新明文就地展示 */
+async function rotate(token: TokenInfo): Promise<void> {
+  if (!await askConfirm(`为「${token.label}」生成新 token？旧 token 会立即失效。`)) return;
+  busy.value = true;
+  try {
+    const res = await post<{ token: string }>(`/tokens/${token.id}/rotate`, {});
+    plain.value = { ...plain.value, [token.id]: res.token };
+    toast.info('已生成新 token');
+    await load();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function copy(value: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(value);
@@ -85,7 +102,7 @@ async function copy(value: string): Promise<void> {
       <h2>API token（{{ tokens.length }}）</h2>
       <div class="token-table">
         <div class="token-head">
-          <span>名称</span><span>token</span><span>过期时间</span><span />
+          <span>名称</span><span>token</span><span>过期时间</span><span /><span />
         </div>
         <div v-for="token in tokens" :key="token.id" class="token-row">
           <span class="token-name">{{ token.label }}</span>
@@ -94,7 +111,8 @@ async function copy(value: string): Promise<void> {
             <span v-else title="创建时只显示一次">••••••••</span>
           </span>
           <span class="token-expiry mono">{{ formatExpiry(token.expiresAt) }}</span>
-          <button class="danger" title="删除该 token" :disabled="busy" @click="revoke(token)"><TrashIcon /></button>
+          <button class="mini-btn" title="生成新 token（旧 token 立即失效）" :disabled="busy" @click="rotate(token)"><RotateIcon /></button>
+          <button class="mini-btn danger" title="删除该 token" :disabled="busy" @click="revoke(token)"><TrashIcon /></button>
         </div>
         <p v-if="!tokens.length" class="empty">还没有 token，使用上方表单创建。</p>
       </div>

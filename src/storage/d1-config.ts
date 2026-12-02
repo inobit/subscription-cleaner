@@ -113,6 +113,14 @@ export class D1ConfigStore {
       .run();
   }
 
+  /** 轮换 token：同一行换新 hash，名称/有效期/创建时间保持不变 */
+  async rotateToken(id: string, hash: string): Promise<boolean> {
+    const result = await this.db
+      .prepare('UPDATE api_tokens SET hash = ? WHERE id = ? AND revoked_at IS NULL')
+      .bind(hash, id).run();
+    return (result.meta?.changes ?? 0) > 0;
+  }
+
   async revokeToken(id: string): Promise<boolean> {
     const result = await this.db.prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
       .bind(new Date().toISOString(), id).run();

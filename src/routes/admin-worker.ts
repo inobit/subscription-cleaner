@@ -378,6 +378,17 @@ export function createAdminRouter(): Hono {
     return c.json({ id, token: plain, expiresAt }, 201);
   });
 
+  admin.post('/tokens/:id/rotate', async (c) => {
+    const id = c.req.param('id');
+    const db = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const plain = newTokenPlaintext();
+    if (!(await db.rotateToken(id, await sha256Hex(plain)))) {
+      return c.json({ error: 'token 不存在' }, 404);
+    }
+    await db.audit('admin', 'rotate', `api_token:${id}`);
+    return c.json({ ok: true, token: plain });
+  });
+
   admin.delete('/tokens/:id', async (c) => {
     const id = c.req.param('id');
     const db = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
