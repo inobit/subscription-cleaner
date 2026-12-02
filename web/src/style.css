@@ -266,7 +266,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .node-row.disabled { opacity: .55; }
 .node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node-sub { font-size: 12px; color: var(--muted); }
+.node-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-block { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .preview-block .result { max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .entity-row .note { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-word; }
@@ -460,3 +460,66 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .target-extra-row label { margin: 0; }
 .target-extra-row input, .target-extra-row select, .target-extra-row textarea { margin-top: 3px; }
 .target-extra-row textarea { min-height: 64px; }
+
+/* 移动端 API token 卡片化（放在 token 基础样式之后，确保覆盖 min-width） */
+@media (max-width: 899px) {
+  /* API token：移动端改成一 token 一张卡片，避免横向滚动 */
+  .token-table { border: none; overflow: visible; }
+  .token-head { display: none; }
+  .token-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 30px 30px;
+    grid-template-areas: "name rotate del" "value value value" "expiry expiry expiry";
+    gap: 6px 8px; align-items: center; min-width: 0;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px;
+    overflow: hidden;
+  }
+  .token-row + .token-row { border-top: 1px solid var(--line); }
+  .token-name { grid-area: name; font-weight: 600; }
+  .token-value { grid-area: value; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+  .token-value .link { white-space: normal; text-align: left; word-break: break-all; }
+  .token-expiry { grid-area: expiry; color: var(--muted); }
+  .token-row > button:nth-of-type(1) { grid-area: rotate; }
+  .token-row > button:nth-of-type(2) { grid-area: del; }
+}
+
+/* 移动端：页头操作区不换行，数量摘要让位给按钮 */
+@media (max-width: 899px) {
+  .page-header { flex-wrap: wrap; gap: 8px; }
+  .page-header > .note { display: none; }
+  .page-actions { width: 100%; justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
+  .page-actions button { white-space: nowrap; padding: 7px 10px; font-size: 12px; }
+  .group-actions { flex-wrap: nowrap; gap: 6px; }
+  .group-actions button { white-space: nowrap; padding: 6px 9px; font-size: 12px; }
+  .group-title { gap: 6px; }
+  .group-title .note { display: none; }
+}
+
+/* 移动端规则行：名称+类型 一行，内容+策略 一行，no-resolve 独占一行 */
+@media (max-width: 899px) {
+  .edit-row .row-head,
+  .edit-row .row-controls,
+  .edit-row.has-nr .row-head,
+  .edit-row.has-nr .row-controls {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px;
+    row-gap: 6px;
+  }
+  /* 名称 / 类型 → 第一行；内容 / 策略 → 第二行 */
+  .edit-row .row-head > :nth-child(2),
+  .edit-row .row-controls .fields > :nth-child(1) { grid-column: 2; grid-row: 1; }
+  .edit-row .row-head > :nth-child(3),
+  .edit-row .row-controls .fields > :nth-child(2) { grid-column: 3; grid-row: 1; }
+  .edit-row .row-head > :nth-child(4),
+  .edit-row .row-controls .fields > :nth-child(3) { grid-column: 2; grid-row: 2; }
+  .edit-row .row-head > :nth-child(5),
+  .edit-row .row-controls .fields > :nth-child(4) { grid-column: 3; grid-row: 2; }
+  /* no-resolve 独占第三行（只在支持的行出现） */
+  .edit-row .row-head > :nth-child(6),
+  .edit-row .row-controls .fields > :nth-child(5) { grid-column: 2 / 4; grid-row: 3; justify-self: start; }
+  /* 标签行在移动端隐藏：两列排布下标与控件行高对不齐，靠 placeholder / aria-label 辨识 */
+  .edit-row .row-head { display: none; }
+  /* 手柄与删除按钮跨行贴边 */
+  .edit-row .row-head > :first-child,
+  .edit-row .row-controls > :first-child { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .edit-row .row-head > :last-child,
+  .edit-row .row-controls > :last-child { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+}

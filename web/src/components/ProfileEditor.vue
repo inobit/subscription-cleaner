@@ -479,9 +479,9 @@ async function requestClose(): Promise<void> {
           <div class="edit-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r) }" :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)">
             <div class="row-head">
               <span class="head-handle" />
+              <span>名称</span>
               <span>类型</span>
               <span>内容</span>
-              <span>名称</span>
               <span>策略</span>
               <span v-if="supportsNoResolve(r)">no-resolve</span>
               <span class="head-action" />
@@ -489,6 +489,13 @@ async function requestClose(): Promise<void> {
             <div class="row-controls">
               <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = Number(i)" @dragend="dragIndex = null">⠿</span>
               <div class="fields">
+                <input
+                  v-if="r.kind === 'standard'" :value="standardTagValue(r)" disabled aria-label="名称" class="mono" placeholder="名称"
+                />
+                <input
+                  v-else v-model="r.name" aria-label="名称" class="mono" placeholder="名称"
+                  :class="{ 'bad-field': currentTarget === 'loon' && supportsTag(r) && !String(r.name ?? '').trim() }"
+                />
                 <select v-if="r.kind !== 'standard'" :value="r.kind === 'ruleset' ? 'ruleset' : r.type"
                         aria-label="类型" title="规则类型" :class="{ 'bad-field': badType(r) }"
                         @change="changeType(r, ($event.target as HTMLSelectElement).value)">
@@ -505,13 +512,6 @@ async function requestClose(): Promise<void> {
                   v-else-if="r.kind === 'standard'" :value="standardContent(r)" disabled aria-label="内容"
                   :title="standardMissing(r.rule) ? `标准规则 ${r.rule} 不存在，请删掉该行或恢复规则` : `来自标准规则库：${standardName(r.rule)}`"
                   :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }"
-                />
-                <input
-                  v-if="r.kind === 'standard'" :value="standardTagValue(r)" disabled aria-label="名称" class="mono"
-                />
-                <input
-                  v-else v-model="r.name" aria-label="名称" class="mono"
-                  :class="{ 'bad-field': currentTarget === 'loon' && supportsTag(r) && !String(r.name ?? '').trim() }"
                 />
                 <select v-model="r.policy" aria-label="策略" title="策略组 / 节点 / 内置策略" :class="{ 'bad-field': badPolicy(r.policy, i) }">
                   <option v-for="opt in selectedPolicy(r.policy ?? '')" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
