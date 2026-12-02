@@ -1,30 +1,15 @@
 import { Hono } from 'hono';
-import { WorkerStorage } from './storage/worker';
 import { createSubscriptionRouter } from './routes/subscription-worker';
 import { createConfigRouter } from './routes/config-worker.ts';
 import { createAdminRouter } from './routes/admin-worker.ts';
 import { createRulesRouter } from './routes/rules-worker.ts';
 import type { WorkerEnv } from './config-worker';
 
-export interface WorkerContext {
-  storage: WorkerStorage;
-}
-
-declare module 'hono' {
-  interface ContextVariableMap {
-    storage: WorkerStorage;
-  }
-}
-
 const app = new Hono();
 
-// 注入存储实例
+// 接口一律不缓存：provenance / meta 这类数据需要每次拿到最新
 app.use('*', async (c, next) => {
-  const env = c.env as WorkerEnv;
-  const storage = new WorkerStorage(env.SUBSCRIPTION_KV);
-  c.set('storage', storage);
   await next();
-  // 接口一律不缓存：provenance / meta 这类数据需要每次拿到最新
   if (c.req.path.startsWith('/api/')) {
     c.header('Cache-Control', 'no-store');
   }

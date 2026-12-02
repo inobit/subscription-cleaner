@@ -22,7 +22,15 @@ const props = defineProps<{
 }>();
 
 const TARGETS: Target[] = ['mihomo', 'loon'];
-const blank = () => ({ slug: '', name: '', behavior: 'classical', sources: [] as SourceRow[] });
+const TTL_OPTIONS = [
+  { value: 1, label: '1 小时' },
+  { value: 6, label: '6 小时' },
+  { value: 24, label: '24 小时' },
+];
+const blank = () => ({
+  slug: '', name: '', behavior: 'classical', sources: [] as SourceRow[],
+  cacheTtlHours: 24,
+});
 const form = reactive(blank());
 const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
@@ -71,6 +79,7 @@ const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
     noteClass: provenanceClass(rs.slug),
     badges: [
       ...targetBadges(rulesetTargetList(rs.sources)),
+      { text: `缓存 ${rs.cacheTtlHours ?? 24}h`, className: 'cache', title: `转换结果缓存 ${rs.cacheTtlHours ?? 24} 小时` },
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
     ],
   };
@@ -135,6 +144,7 @@ function fill(rs: any): void {
   form.name = rs.name;
   form.behavior = rs.behavior ?? 'classical';
   form.sources = expandLegacySources(rs.sources ?? []);
+  form.cacheTtlHours = Number(rs.cacheTtlHours ?? 24);
   snapshot.value = JSON.stringify(form);
 }
 function create(): void { editing.value = null; fill(blank()); open.value = true; }
@@ -173,6 +183,23 @@ async function previewSource(source: { url: string }): Promise<void> {
   }
 }
 
+const cacheBusy = ref(false);
+/** 清除该规则集的转换缓存（last-good 兜底保留） */
+async function purgeCache(): Promise<void> {
+  if (!editing.value || cacheBusy.value) return;
+  cacheBusy.value = true;
+  try {
+    const res = await post<any>(`/rulesets/${encodeURIComponent(editing.value)}/cache/purge`, {});
+    if (res.deleted) toast.info(`已清除 ${res.deleted} 份缓存，下次请求会重新转换`);
+    else toast.info('当前没有缓存');
+    await refreshProvenance();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  } finally {
+    cacheBusy.value = false;
+  }
+}
+
 function addSource(): void { form.sources.push({ url: '', target: 'mihomo' }); }
 function dropSource(index: number): void { form.sources.splice(index, 1); }
 function dropSourceAt(index: number): void {
@@ -189,6 +216,7 @@ async function save(): Promise<void> {
     const proposed = {
       slug: form.slug, name: form.name || form.slug, behavior: form.behavior,
       sources: form.sources.map((s) => ({ url: s.url.trim(), target: s.target })),
+      cacheTtlHours: Number(form.cacheTtlHours ?? 24),
     };
     const checks = await Promise.all(TARGETS.map(async (target) => ({
       target,
@@ -225,6 +253,11 @@ async function remove(): Promise<void> {
     :impact="statusOf(impact, 'ruleset', editing)" :impact-key="`ruleset:${editing ?? ''}`"
     @close="close" @delete="remove" @save="save"
   >
+    <template #header-actions>
+      <button v-if="editing" class="with-icon" :disabled="cacheBusy" title="清除该规则集的转换缓存" @click="purgeCache">
+        <span v-if="cacheBusy" class="spinner" aria-hidden="true" />清除缓存
+      </button>
+    </template>
     <div class="two">
       <label>slug<input v-model="form.slug" class="mono" placeholder="小写字母 / 数字 / - _ ." :class="{ 'bad-field': hasIssue(impact, 'ruleset', editing, 'slug') }" /></label>
     <p class="note">slug 是配置里的引用名：rule-providers 的键、/rules/&lt;slug&gt;.ext 的路径、base 里 <span class="mono">rule-set:&lt;slug&gt;</span>；名称仅用于界面展示。</p>
@@ -256,6 +289,11 @@ async function remove(): Promise<void> {
         </table>
       </template>
     </div>
+
+    <label>缓存时长<select v-model.number="form.cacheTtlHours">
+      <option v-for="option in TTL_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+    </select></label>
+    <p class="note">转换结果按此时长缓存；上游内容变化不会自动失效，命中不了可用「清除缓存」。</p>
 
     <h3>来源（可添加多个）</h3>
     <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo。</p>

@@ -2,14 +2,15 @@ import { Hono } from 'hono';
 import { readAuthMiddleware } from '../middleware/read-auth.ts';
 import { D1ConfigStore } from '../storage/d1-config.ts';
 import type { WorkerEnv } from '../config-worker.ts';
-import type { Meta, RuleSetMeta } from '../core/meta/types.ts';
+import type { RuleSetMeta } from '../core/meta/types.ts';
 import { detectFormat, rankedSources } from '../core/meta/rule-sources.ts';
+import { rulesCacheKey, rulesLastGoodKey } from '../core/meta/cache-keys.ts';
 import { labelFromUrl } from '../core/meta/format.ts';
 import { applyNoResolve, emitRules, parseRules, type SourceFormat, type TargetExt } from '../core/render/rule-convert.ts';
 
-const TTL_MS = 86400 * 1000;
+/** 默认缓存时长：规则集未指定 cacheTtlHours 时使用 */
+const DEFAULT_TTL_HOURS = 24;
 /** 转换语义变更时递增，避免旧语义的缓存继续供货 */
-const CACHE_VERSION = 'v9';
 const HISTORY_LIMIT = 10;
 
 export type SupplyMode = 'passthrough' | 'convert' | 'extract';
@@ -87,7 +88,7 @@ export function createRulesRouter(): Hono {
   router.get('/rulesets/provenance', readAuthMiddleware, async (c) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
+    const meta = (await store.getMeta());
     const rulesets = meta?.rulesets ?? [];
     const result: Record<string, Record<string, ProvEntry>> = {};
     for (const ruleset of rulesets) {
@@ -115,14 +116,16 @@ export function createRulesRouter(): Hono {
     const variant = noResolve ? 'nr' : undefined;
 
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
+    const meta = (await store.getMeta());
     const ruleset = meta?.rulesets.find((r: RuleSetMeta) => r.slug === slug);
     if (!ruleset) return c.json({ error: `规则集不存在: ${slug}` }, 404);
 
     const fingerprint = sourceFingerprint(ruleset);
-    const cacheKey = `rules:${CACHE_VERSION}:${slug}:${ext}:${fingerprint}${noResolve ? ':nr' : ''}`;
-    const lastGoodKey = `rules:lastgood:${slug}:${ext}`;
-    const cached = await env.SUBSCRIPTION_KV.get<CacheEntry>(cacheKey, 'json');
+    const cacheKey = rulesCacheKey(slug, ext, fingerprint, noResolve);
+    const lastGoodKey = rulesLastGoodKey(slug, ext);
+    // ?refresh=1 跳过读取（仍会写回），用于手工强制刷新
+    const forceRefresh = c.req.query('refresh') === '1';
+    const cached = forceRefresh ? null : await env.SUBSCRIPTION_KV.get<CacheEntry>(cacheKey, 'json');
     const candidates = rankedSources(ruleset.sources, ext);
     if (!candidates.length) {
       await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
@@ -133,7 +136,8 @@ export function createRulesRouter(): Hono {
     }
 
     // 缓存命中：直接供货，不写取源记录
-    if (cached && Date.now() - cached.fetchedAt < TTL_MS) {
+    const ttlMs = (ruleset.cacheTtlHours ?? DEFAULT_TTL_HOURS) * 3600 * 1000;
+    if (cached && Date.now() - cached.fetchedAt < ttlMs) {
       return respond(c, ext, cached, noResolve);
     }
 
@@ -251,7 +255,10 @@ export function createRulesRouter(): Hono {
       return respond(c, ext, staleEntry, noResolve);
     }
 
-    await env.SUBSCRIPTION_KV.put(cacheKey, JSON.stringify(entry));
+    // KV 侧也带上同样的过期时间，避免过期缓存长期占空间
+    await env.SUBSCRIPTION_KV.put(cacheKey, JSON.stringify(entry), {
+      expirationTtl: Math.max(60, Math.round(ttlMs / 1000)),
+    });
     await env.SUBSCRIPTION_KV.put(lastGoodKey, JSON.stringify({ ...entry, fingerprint }));
     return respond(c, ext, entry, noResolve);
   });

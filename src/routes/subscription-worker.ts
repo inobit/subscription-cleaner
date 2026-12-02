@@ -41,8 +41,8 @@ export function createSubscriptionRouter(): Hono {
   router.get('/raw', async (c) => {
     logger.info('收到原始订阅请求');
 
-    const storage = c.get('storage');
-    const sources = await storage.getSources();
+    // 节点源已统一存 D1
+    const sources = await new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB).getSources();
     const firstEnabled = sources.find((s) => s.enabled);
 
     if (!firstEnabled) {

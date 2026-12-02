@@ -5,11 +5,11 @@ import { loadRenderNodes } from '../services/node-sync.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
 import { validateProfileForTarget } from '../core/meta/profile-check.ts';
-import type { Meta, ProfileMeta, Target } from '../core/meta/types.ts';
+import type { ProfileMeta, Target } from '../core/meta/types.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
 
-/** 双端整份配置出口（D1/D13）。元数据来自 config:meta，节点来自现有聚合层。 */
+/** 双端整份配置出口（D1/D13）：元数据与节点都来自 D1。 */
 export function createConfigRouter(): Hono {
   const router = new Hono();
 
@@ -17,7 +17,7 @@ export function createConfigRouter(): Hono {
   const load = async (c: any, target: Target) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
+    const meta = (await store.getMeta());
     if (!meta) return { error: '尚未初始化 config:meta' as const };
     const profile = meta.profiles.find((p: ProfileMeta) => p.target === target);
     if (!profile) return { error: `没有 target=${target} 的配置` as const };

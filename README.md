@@ -6,7 +6,7 @@
 
 - **单包**：Worker 与前端同一个仓库，`vite build` 产出 `dist/client` 由 Workers 静态资产托管，`/admin` 是管理界面入口。
 - **D1 主存储**：分组、规则集、标准规则、配置、节点源、节点、API token、审计全部在 D1（需要事务与唯一约束）。
-- **KV 只做缓存**：订阅内容缓存、规则集转换结果、取源记录（provenance）。缓存可丢，D1 是唯一事实来源。
+- **KV 只做缓存**：规则集转换结果与取源记录（provenance）。缓存可丢，D1 是唯一事实来源。
 - **元数据驱动**：配置（profile）只描述"引用了哪些规则/组"，规则依赖会自动把用到的规则集与策略组拉进来。
 
 ```
@@ -66,6 +66,7 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 - 规则集由全局库统一管理（配置不再有私有规则集）。
 - 每个规则集按 target 打 tag（`mihomo` / `loon`），保存时校验目标可用性。
 - 实际转换只发生在请求 `/rules/<slug>.<ext>` 时，结果写 KV 缓存并在卡片上记录取源信息（时间、源 URL、源格式、转换方式、保留/丢弃计数）。
+- 缓存时长按规则集配置（1 / 6 / 24 小时，默认 24 小时）；上游内容变化不会自动失效，可用抽屉里的「清除缓存」或 `?refresh=1` 强制刷新。
 
 ### 配置
 
@@ -84,7 +85,7 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 | GET | `/loon?token=…` | Loon 配置全文 |
 | GET | `/subscription?token=…` | 节点 YAML（仅 proxies） |
 | GET | `/subscription/raw?token=…` | 第一个启用节点源的原始内容 |
-| GET | `/rules/<slug>.(yaml\|list\|mrs\|lsr)?token=…` | 规则集转换结果，`?nr=1` 为 no-resolve 变体 |
+| GET | `/rules/<slug>.(yaml\|list\|mrs\|lsr)?token=…` | 规则集转换结果，`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过缓存读取 |
 | GET | `/api/meta` 等 | 管理 API，Cookie 会话 + CSRF 或 API token |
 
 管理 API 覆盖：`/api/meta`、`/api/impact`、`/api/sources`、`/api/nodes`、`/api/nodes/sync`、`/api/nodes/:id/test`、`/api/tokens`、`/api/rulesets/provenance`、`/api/preview`、`/api/latency`。

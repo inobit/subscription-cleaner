@@ -133,6 +133,7 @@ label.inline input, .check input { width: auto; margin: 0; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .target-scope { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; padding-left: 10px; font-size: 12px; }
 .badge { font-size: 11px; border-radius: 999px; padding: 2px 8px; background: var(--btn-bg); border: 1px solid var(--line); color: var(--muted); }
+.badge.cache { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .badge.ok { background: var(--color-success); color: var(--color-success-content); border-color: transparent; }
 .badge.warn { background: var(--color-warning); color: var(--color-warning-content); border-color: transparent; }
 /* 语义色必须成对使用，避免深底深字 */

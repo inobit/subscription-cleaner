@@ -15,6 +15,7 @@ import { toShareLink } from '../core/render/share-link.ts';
 import { nodesToYaml } from '../core/render/node-yaml.ts';
 import { detectFormat } from '../core/meta/format.ts';
 import { parseSubscriptionContent } from '../core/parser/auto.ts';
+import { rulesCachePrefix } from '../core/meta/cache-keys.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
 import type { Meta, ProfileMeta, RuleSetMeta, Target } from '../core/meta/types.ts';
@@ -81,19 +82,18 @@ export function createAdminRouter(): Hono {
   admin.get('/session', (c) => c.json({ authenticated: true }));
 
   const emptyMeta = (): Meta => ({ groups: [], rulesets: [], rules: [], profiles: [] });
-  const loadMeta = async (env: WorkerEnv, store: D1ConfigStore): Promise<Meta> =>
-    (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json')) ?? emptyMeta();
+  const loadMeta = async (store: D1ConfigStore): Promise<Meta> =>
+    (await store.getMeta()) ?? emptyMeta();
 
   admin.get('/meta', async (c) => {
-    const env = c.env as WorkerEnv;
-    const store = new D1ConfigStore(env.CONFIG_DB);
-    return c.json(await loadMeta(env, store));
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    return c.json(await loadMeta(store));
   });
 
   admin.get('/impact', async (c) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
-    return c.json({ impact: computeImpact(await loadMeta(env, store)) });
+    return c.json({ impact: computeImpact(await loadMeta(store)) });
   });
 
   admin.put('/meta', async (c) => {
@@ -103,7 +103,7 @@ export function createAdminRouter(): Hono {
       return c.json({ error: 'meta 结构非法' }, 400);
     }
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const before = await loadMeta(env, store);
+    const before = await loadMeta(store);
     // 编辑与发布解耦：保存只做被改实体的轻校验，不再用全局 validateMeta 阻挡共享实体
     const changed = changedKeys(before, meta);
     const problems = lightValidate(meta, changed);
@@ -360,7 +360,7 @@ export function createAdminRouter(): Hono {
   admin.get('/rulesets/provenance', async (c) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
+    const meta = (await store.getMeta());
     const allRulesets = [
       ...(meta?.rulesets ?? []),
     ];
@@ -418,6 +418,28 @@ export function createAdminRouter(): Hono {
     return c.json({ names: visible.map((n) => n.name) });
   });
 
+  /**
+   * 清除某个规则集的转换缓存（保留 last-good 兜底）
+   * 下次请求 /rules/<slug>.<ext> 时会重新拉取并转换
+   */
+  admin.post('/rulesets/:slug/cache/purge', async (c) => {
+    const env = c.env as WorkerEnv;
+    const slug = decodeURIComponent(c.req.param('slug'));
+    const prefix = rulesCachePrefix(slug);
+    let cursor: string | undefined;
+    let deleted = 0;
+    do {
+      const listed = await env.SUBSCRIPTION_KV.list({ prefix, cursor });
+      for (const key of listed.keys) {
+        await env.SUBSCRIPTION_KV.delete(key.name);
+        deleted += 1;
+      }
+      cursor = listed.list_complete ? undefined : listed.cursor;
+    } while (cursor);
+    if (!deleted) return c.json({ ok: true, deleted, message: '没有缓存需要清除' });
+    return c.json({ ok: true, deleted });
+  });
+
   /** 每个配置实际进入产出的数量（规则 / 策略组 / 规则集），供列表与概览展示 */
   admin.get('/profile-summaries', async (c) => {
     const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
@@ -449,7 +471,7 @@ export function createAdminRouter(): Hono {
   admin.post('/preview', async (c) => {
     const env = c.env as WorkerEnv;
     const store = new D1ConfigStore(env.CONFIG_DB);
-    const meta = (await store.getMeta()) ?? (await env.SUBSCRIPTION_KV.get<Meta>('config:meta', 'json'));
+    const meta = (await store.getMeta());
     const body = await c.req.json().catch(() => ({})) as Record<string, any>;
     const scope = String(body.scope ?? 'config');
 

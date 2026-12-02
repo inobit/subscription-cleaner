@@ -19,11 +19,11 @@ npx wrangler tail subscription-cleaner   # 实时日志
 - **单包**：Worker 与前端同仓库，`vite build`（root `web`，outDir `../dist/client`）产出静态资产；`GET /admin` 返回 SPA 入口，其余静态资源由 `assets` 绑定提供
 - **入口**：`src/worker.ts` 挂载 `GET /health`、`/mihomo`、`/loon`、`/subscription(*)`、`/rules/*`、`/api/*`；未知路径返回 JSON 404（不做 SPA 全局回退）
 - **D1 主存储**（`src/storage/d1-config.ts`）：`groups` / `rulesets` / `rules` / `profiles` / `sources` / `nodes` / `api_tokens` / `audit` / `settings`；迁移在 `migrations/`，**新增迁移必须同时跑本地与远端**
-- **KV 只做缓存**：`cache:<url>` 订阅缓存、`rules:*` 规则集转换结果、`prov:*` 取源记录；缓存可丢，D1 才是事实来源
+- **KV 只做缓存**：`rules:*` 规则集转换结果、`prov:*` 取源记录；缓存可丢，D1 才是事实来源
 - **节点**（`nodes` 表）：手动节点（`source_tag=''`）与节点源节点同构，配置渲染只读这张表。节点源同步见 `src/services/node-sync.ts`：内容自动识别（Clash YAML / 分享链接 / base64），按指纹对账，上游同名字段覆盖、手工字段保留、源里消失的自动删除
 - **解析**：`core/parser/auto.ts`（订阅内容识别）、`uri.ts`（分享链接分发到 vless / hysteria2 / trojan / ss）、`base64.ts`（**唯一**允许的 base64 实现）
 - **渲染**：`core/render/mihomo.ts`、`loon.ts`；规则映射在 `rule-types.ts` 与 `rules.ts`；分享链接发射在 `share-link.ts`（与解析器互为逆运算）
-- **规则集惰性服务**：`/rules/<slug>.(yaml|list|mrs|lsr)`，缓存键含源指纹，`?nr=1` 为 no-resolve 变体（Loon 无法在 `[Remote Rule]` 行里表达 no-resolve）
+- **规则集惰性服务**：`/rules/<slug>.(yaml|list|mrs|lsr)`，缓存键含源指纹（`core/meta/cache-keys.ts`），TTL 取规则集 `cacheTtlHours`（1/6/24h，默认 24h），`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过读取；`POST /api/rulesets/:slug/cache/purge` 清除正常缓存（保留 last-good）
 - **测试**：`tests/` 与源码同构，Vitest；数据一律 mock，勿用真实 token
 
 ## 数据模型约束

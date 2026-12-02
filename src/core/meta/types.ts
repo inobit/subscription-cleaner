@@ -43,7 +43,12 @@ export interface RuleSetMeta {
   name: string;
   behavior: RuleBehavior;
   sources: RuleSource[];
+  /** 转换结果缓存时长（小时）；不填按 24 小时 */
+  cacheTtlHours?: CacheTtlHours;
 }
+
+/** 规则集缓存时长可选项 */
+export type CacheTtlHours = 1 | 6 | 24;
 
 export interface StandardRule {
   slug: string;
