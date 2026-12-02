@@ -189,9 +189,8 @@ async function purgeCache(): Promise<void> {
   if (!editing.value || cacheBusy.value) return;
   cacheBusy.value = true;
   try {
-    const res = await post<any>(`/rulesets/${encodeURIComponent(editing.value)}/cache/purge`, {});
-    if (res.deleted) toast.info(`已清除 ${res.deleted} 份缓存，下次请求会重新转换`);
-    else toast.info('当前没有缓存');
+    await post<any>(`/rulesets/${encodeURIComponent(editing.value)}/cache/purge`, {});
+    toast.info('清除成功');
     await refreshProvenance();
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e));
@@ -259,8 +258,7 @@ async function remove(): Promise<void> {
       </button>
     </template>
     <div class="two">
-      <label>slug<input v-model="form.slug" class="mono" placeholder="小写字母 / 数字 / - _ ." :class="{ 'bad-field': hasIssue(impact, 'ruleset', editing, 'slug') }" /></label>
-    <p class="note">slug 是配置里的引用名：rule-providers 的键、/rules/&lt;slug&gt;.ext 的路径、base 里 <span class="mono">rule-set:&lt;slug&gt;</span>；名称仅用于界面展示。</p>
+      <label>slug<input v-model="form.slug" class="mono" placeholder="小写字母、数字、- _ .，如 ads-list" :class="{ 'bad-field': hasIssue(impact, 'ruleset', editing, 'slug') }" /></label>
       <label>名称<input v-model="form.name" /></label>
     </div>
     <label>behavior<select v-model="form.behavior"><option>classical</option><option>domain</option><option>ipcidr</option></select></label>
