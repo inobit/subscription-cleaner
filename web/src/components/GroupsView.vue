@@ -182,7 +182,8 @@ async function remove(): Promise<void> {
     <p class="note">拖动左侧手柄排序；filter 的实时匹配结果直接显示在该成员行内。</p>
     <div v-for="(m, i) in form.members" :key="i" class="drag-item">
       <div
-        class="edit-row member-row swipe-row" :class="{ dragging: dragIndex === i, open: swipeOpen === `member-${i}` }"
+        class="edit-row member-row swipe-row"
+        :class="{ dragging: dragIndex === i, open: swipeOpen === `member-${i}`, 'filter-row': 'filter' in m }"
         :style="{ '--cols': 'filter' in m ? 3 : 1 }" @dragover.prevent @drop="dropMember(i)"
         @touchstart="onTouchStart(`member-${i}`, $event)"
         @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"

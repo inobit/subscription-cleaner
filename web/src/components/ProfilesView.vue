@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import ProfileEditor from './ProfileEditor.vue';
+import PencilIcon from './PencilIcon.vue';
+import ChevronUpIcon from './ChevronUpIcon.vue';
 import { api } from '../api';
 import { toast } from '../notify';
 import { statusOf, type ImpactMap } from '../impact';
@@ -69,7 +71,7 @@ onMounted(async () => {
     <div v-if="expanded === '__new__'" class="card config-card">
       <div class="config-summary">
         <strong>新增配置</strong>
-        <button class="danger" title="取消新增" @click="close">取消</button>
+        <button class="mini-btn" title="取消新增" aria-label="取消新增" @click="close"><ChevronUpIcon /></button>
       </div>
       <ProfileEditor :meta="meta" :profile="null" :save="save" :impact="null" :token="token" @close="close" @saved="saved" @preview="(p: any) => emit('preview', p)" />
     </div>
@@ -82,7 +84,13 @@ onMounted(async () => {
           <div class="badges"><span v-for="(b, bi) in item.badges" :key="bi" :class="typeof b === 'string' ? 'badge' : `badge ${b.className ?? ''}`" :title="typeof b === 'string' ? undefined : b.title">{{ typeof b === 'string' ? b : b.text }}</span></div>
         </div>
         <div class="inline-actions">
-          <button :title="`编辑配置 ${item.title}`" @click="toggle(item.key)">{{ expanded === item.key ? '收起' : '编辑' }}</button>
+          <button
+            class="mini-btn" :title="expanded === item.key ? `收起 ${item.title}` : `编辑配置 ${item.title}`"
+            :aria-label="expanded === item.key ? '收起' : '编辑'" @click="toggle(item.key)"
+          >
+            <ChevronUpIcon v-if="expanded === item.key" />
+            <PencilIcon v-else />
+          </button>
         </div>
       </div>
       <ProfileEditor

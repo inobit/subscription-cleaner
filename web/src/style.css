@@ -310,6 +310,9 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .edit-row .fields { display: contents; }
 .edit-row input, .edit-row select { min-width: 0; }
 .edit-row .mini-btn { width: 30px; }
+/* 策略组 filter 成员：两个输入框平分整行，搜索按钮固定宽度 */
+.edit-row.filter-row .row-head,
+.edit-row.filter-row .row-controls { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px 30px; }
 /* 规则集来源行：地址占满，目标列固定窄宽，右侧预览 + 删除 */
 .ruleset-source .row-head,
 .ruleset-source .row-controls { grid-template-columns: 24px minmax(0, 1fr) 96px 30px 30px; }
@@ -526,8 +529,6 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
     border: none; border-radius: 8px; background: var(--danger); color: #fff;
     z-index: 0;
   }
-  /* token 卡片自身无内边距，删除按钮贴边 */
-  .token-row > .swipe-delete { top: 0; right: 0; bottom: 0; width: 60px; border-radius: 0 10px 10px 0; }
   .swipe-row .swipe-target { width: 100%; }
 }
 
@@ -537,12 +538,17 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .edit-row.rule-row .row-controls,
   .edit-row.rule-row.has-nr .row-head,
   .edit-row.rule-row.has-nr .row-controls {
-    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px;
+    /* 移动端删除按钮靠左滑，不留行内按钮的 30px */
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
     row-gap: 6px;
   }
   /* 策略组成员：卡片内容单行，删除按钮靠左滑 */
   .edit-row.member-row .row-controls {
     grid-template-columns: 24px repeat(var(--cols, 1), minmax(0, 1fr));
+  }
+  .edit-row.member-row.filter-row .row-head,
+  .edit-row.member-row.filter-row .row-controls {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) 30px;
   }
   /* 名称 / 类型 → 第一行；内容 / 策略 → 第二行 */
   .edit-row.rule-row .row-head > :nth-child(2),
@@ -570,7 +576,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
     row-gap: 6px;
   }
   .ruleset-source .row-controls > .handle { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
-  .ruleset-source .row-controls > .fields > :nth-child(1) { grid-column: 2 / 4; grid-row: 1; }
+  .ruleset-source .row-controls > .fields > :nth-child(1) { grid-column: 2 / 5; grid-row: 1; }
   .ruleset-source .row-controls > .fields > :nth-child(2) { grid-column: 2; grid-row: 2; }
   .ruleset-source .row-controls > .mini-btn { grid-column: 3 / 5; grid-row: 2; justify-self: end; }
 }
