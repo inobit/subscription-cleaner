@@ -15,6 +15,7 @@ import { toShareLink } from '../core/render/share-link.ts';
 import { nodesToYaml } from '../core/render/node-yaml.ts';
 import { detectFormat } from '../core/meta/format.ts';
 import { parseSubscriptionContent } from '../core/parser/auto.ts';
+import { parseCacheKey, rulesetFingerprint } from '../core/meta/cache-keys.ts';
 
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
@@ -444,21 +445,32 @@ export function createAdminRouter(): Hono {
       }
     }
 
-    // 只统计正常缓存键（不含 lastgood），供列表显示「已缓存 / 未缓存」
-    const cached: Record<string, boolean> = {};
+    // 精确统计：只算「当前指纹」下的缓存，并区分 yaml / list / list:nr / mrs / lsr
+    const present = new Map<string, Set<string>>();
     let cursor: string | undefined;
     do {
       const listed = await env.SUBSCRIPTION_KV.list({ prefix: 'rules:', cursor });
       for (const key of listed.keys) {
-        const parts = key.name.split(':');
-        if (parts[0] !== 'rules' || parts[1] === 'lastgood') continue;
-        const slug = /^v\d+$/.test(parts[1]) ? parts[2] : parts[1];
-        if (slug) cached[slug] = true;
+        const parsed = parseCacheKey(key.name);
+        if (!parsed) continue;
+        const bucket = present.get(parsed.slug) ?? new Set<string>();
+        bucket.add(`${parsed.variant}@${parsed.fingerprint}`);
+        present.set(parsed.slug, bucket);
       }
       cursor = listed.list_complete ? undefined : listed.cursor;
     } while (cursor);
 
-    return c.json({ provenance, cached });
+    // 只报告实际已缓存的内容（当前指纹下），不预估将来会缓存什么
+    const cache: Record<string, string[]> = {};
+    for (const ruleset of meta?.rulesets ?? []) {
+      const fingerprint = rulesetFingerprint(ruleset);
+      cache[ruleset.slug] = [...(present.get(ruleset.slug) ?? [])]
+        .filter((item) => item.endsWith(`@${fingerprint}`))
+        .map((item) => item.slice(0, item.lastIndexOf('@')))
+        .sort();
+    }
+
+    return c.json({ provenance, cache });
   });
 
   /** 每个配置实际进入产出的数量（规则 / 策略组 / 规则集），供列表与概览展示 */

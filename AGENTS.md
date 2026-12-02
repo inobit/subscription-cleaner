@@ -23,7 +23,8 @@ npx wrangler tail subscription-cleaner   # 实时日志
 - **节点**（`nodes` 表）：手动节点（`source_tag=''`）与节点源节点同构，配置渲染只读这张表。节点源同步见 `src/services/node-sync.ts`：内容自动识别（Clash YAML / 分享链接 / base64），按指纹对账，上游同名字段覆盖、手工字段保留、源里消失的自动删除
 - **解析**：`core/parser/auto.ts`（订阅内容识别）、`uri.ts`（分享链接分发到 vless / hysteria2 / trojan / ss）、`base64.ts`（**唯一**允许的 base64 实现）
 - **渲染**：`core/render/mihomo.ts`、`loon.ts`；规则映射在 `rule-types.ts` 与 `rules.ts`；分享链接发射在 `share-link.ts`（与解析器互为逆运算）
-- **规则集惰性服务**：`/rules/<slug>.(yaml|list|mrs|lsr)`，缓存键含源指纹（`core/meta/cache-keys.ts`），TTL 取规则集 `cacheTtlHours`（1/6/24h，默认 24h），`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过读取；`POST /api/rulesets/:slug/cache/purge` 清除正常缓存（保留 last-good）
+- **规则集惰性服务**：`/rules/<slug>.(yaml|list|mrs|lsr)`；缓存键 `rules:<版本>:<slug>:<变体>:<源指纹>`，变体为 `yaml|list|list:nr|mrs|lsr`（`core/meta/cache-keys.ts`），TTL 取规则集 `cacheTtlHours`（1/6/24h，默认 24h），`?refresh=1` 跳过读取；`POST /api/rulesets/:slug/cache/purge` 清除该规则集全部 `rules:*`（含历史版本与 last-good）
+- **缓存状态**：`GET /api/rulesets/provenance` 同时返回 `cache[slug] = { expected, cached }`（按当前指纹与可用源推导），列表徽章直接显示实际已缓存的格式（如「缓存 yaml」「未缓存」）
 - **测试**：`tests/` 与源码同构，Vitest；数据一律 mock，勿用真实 token
 
 ## 数据模型约束

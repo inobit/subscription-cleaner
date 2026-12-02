@@ -4,7 +4,9 @@ import { D1ConfigStore } from '../storage/d1-config.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import type { RuleSetMeta } from '../core/meta/types.ts';
 import { detectFormat, rankedSources } from '../core/meta/rule-sources.ts';
-import { rulesCacheKey, rulesLastGoodKey } from '../core/meta/cache-keys.ts';
+import { rulesCacheKey, rulesLastGoodKey, rulesetFingerprint } from '../core/meta/cache-keys.ts';
+
+export { rulesetFingerprint as sourceFingerprint };
 import { labelFromUrl } from '../core/meta/format.ts';
 import { applyNoResolve, emitRules, parseRules, type SourceFormat, type TargetExt } from '../core/render/rule-convert.ts';
 
@@ -42,17 +44,6 @@ export interface ProvEntry {
 
 const provKey = (slug: string, ext: string, variant?: string): string =>
   variant ? `prov:${slug}:${ext}:${variant}` : `prov:${slug}:${ext}`;
-
-/** 源指纹：源地址/目标/behavior 变了就换缓存，避免继续发旧源内容 */
-export function sourceFingerprint(ruleset: RuleSetMeta): string {
-  const raw = JSON.stringify({
-    behavior: ruleset.behavior,
-    sources: (ruleset.sources ?? []).map((s) => ({ url: s.url, target: s.target ?? null })),
-  });
-  let hash = 5381;
-  for (let i = 0; i < raw.length; i++) hash = ((hash * 33) ^ raw.charCodeAt(i)) >>> 0;
-  return hash.toString(36);
-}
 
 /** 只有真实回源才写；缓存命中不写。历史保留最近 10 条 */
 async function writeProv(
@@ -100,8 +91,8 @@ export function createRulesRouter(): Hono {
     const ruleset = meta?.rulesets.find((r: RuleSetMeta) => r.slug === slug);
     if (!ruleset) return c.json({ error: `规则集不存在: ${slug}` }, 404);
 
-    const fingerprint = sourceFingerprint(ruleset);
-    const cacheKey = rulesCacheKey(slug, ext, fingerprint, noResolve);
+    const fingerprint = rulesetFingerprint(ruleset);
+    const cacheKey = rulesCacheKey(slug, noResolve ? `${ext}:nr` : ext, fingerprint);
     const lastGoodKey = rulesLastGoodKey(slug, ext);
     // ?refresh=1 跳过读取（仍会写回），用于手工强制刷新
     const forceRefresh = c.req.query('refresh') === '1';

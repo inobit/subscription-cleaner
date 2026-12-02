@@ -37,18 +37,18 @@ const editing = ref<string | null>(null);
 const open = ref(false);
 const badges = reactive<Record<string, Record<Target, boolean>>>({});
 const provenance = ref<Record<string, any>>({});
-/** 各规则集当前是否有可用缓存（来自服务端 KV 检查） */
-const cachedMap = ref<Record<string, boolean>>({});
+/** 各规则集当前实际已缓存的格式（当前指纹下） */
+const cacheMap = ref<Record<string, string[]>>({});
 const sourceDragIndex = ref<number | null>(null);
 
 async function refreshProvenance(): Promise<void> {
   try {
     const res = await api<any>('/rulesets/provenance');
     provenance.value = res.provenance ?? {};
-    cachedMap.value = res.cached ?? {};
+    cacheMap.value = res.cache ?? {};
   } catch {
     provenance.value = {};
-    cachedMap.value = {};
+    cacheMap.value = {};
   }
 }
 
@@ -84,13 +84,18 @@ const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
     noteClass: provenanceClass(rs.slug),
     badges: [
       ...targetBadges(rulesetTargetList(rs.sources)),
-      cachedMap.value[rs.slug]
-        ? { text: '已缓存', className: 'cache on', title: '转换结果已在 KV 缓存中' }
-        : { text: '未缓存', className: 'cache', title: '还没有缓存，请求时会现拉现转' },
+      cacheBadge(rs.slug),
       ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
     ],
   };
 }));
+/** 缓存徽章：只显示实际已缓存了什么，无预估、无 hover 说明 */
+function cacheBadge(slug: string): { text: string; className: string; title?: string } {
+  const cached = cacheMap.value[slug] ?? [];
+  if (!cached.length) return { text: '未缓存', className: 'cache' };
+  return { text: `缓存 ${cached.join(', ')}`, className: 'cache on' };
+}
+
 const MODE_LABEL: Record<string, string> = { passthrough: '原格式', convert: '转换', extract: '抽取' };
 
 /** 取源记录时间，统一 yyyy/mm/dd hh:MM:ss */
