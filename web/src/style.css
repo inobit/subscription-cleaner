@@ -309,6 +309,8 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .edit-row label { margin: 0; }
 .edit-row input, .edit-row select { margin-top: 0; padding: 6px 10px; font-size: 13px; text-align: left; }
 .member-preview { flex-basis: 100%; font-size: 12px; color: var(--muted); word-break: break-word; margin-top: 6px; }
+.problems-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.problems-list li { line-height: 1.5; }
 .preview-list { margin: 6px 0 0; padding-left: 18px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .preview-list li { color: var(--text); word-break: break-all; }
 .rule-cards { display: flex; flex-wrap: wrap; gap: 10px; }

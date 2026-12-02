@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
+import SheetDialog from './SheetDialog.vue';
 import EntityList from './EntityList.vue';
 import TrashIcon from './TrashIcon.vue';
 import SearchIcon from './SearchIcon.vue';
@@ -26,7 +27,10 @@ const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
 const open = ref(false);
 interface FilterPreview { total: number; matched: number; names: string[] }
-const previews = reactive<Record<number, FilterPreview>>({});
+const previewOpen = ref(false);
+const previewLoading = ref(false);
+const previewData = ref<FilterPreview>({ total: 0, matched: 0, names: [] });
+const previewKey = ref(0);
 const dragIndex = ref<number | null>(null);
 
 const refCount = (name: string): number =>
@@ -58,7 +62,7 @@ const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
 function fill(group: any): void {
   Object.assign(form, blank(), JSON.parse(JSON.stringify(group)));
   snapshot.value = JSON.stringify(form);
-  Object.keys(previews).forEach((k) => delete previews[Number(k)]);
+  previewOpen.value = false;
 }
 function create(): void { editing.value = null; fill(blank()); open.value = true; }
 function select(key: string): void {
@@ -82,19 +86,26 @@ function dropMember(index: number): void {
   dragIndex.value = null;
 }
 
-/** 正则匹配预览：列出全部命中的节点名（节点取自 nodes 表） */
+/** 正则匹配预览：弹层列出全部命中的节点名（节点取自 nodes 表） */
 async function preview(index: number): Promise<void> {
   const m = form.members[index];
   if (!m?.filter) return;
+  previewKey.value = index;
+  previewOpen.value = true;
+  previewLoading.value = true;
+  previewData.value = { total: 0, matched: 0, names: [] };
   try {
     const res = await post<any>('/preview', { scope: 'filter', include: m.filter.include, exclude: m.filter.exclude });
-    previews[index] = { total: Number(res.total ?? 0), matched: Number(res.matched ?? 0), names: res.names ?? [] };
-    if (!res.matched) toast.warn('没有匹配到任何节点，请检查 include / exclude 正则');
+    previewData.value = { total: Number(res.total ?? 0), matched: Number(res.matched ?? 0), names: res.names ?? [] };
   } catch (e) {
-    delete previews[index];
     toast.error(e instanceof Error ? e.message : String(e));
+    previewOpen.value = false;
+  } finally {
+    previewLoading.value = false;
   }
 }
+
+const previewTitle = computed(() => `正则匹配 · ${previewData.value.matched}/${previewData.value.total} 个节点`);
 
 async function save(): Promise<void> {
   if (!form.name) { toast.error('名称必填'); return; }
@@ -175,12 +186,7 @@ async function remove(): Promise<void> {
             <input v-model="m.filter.include" class="mono" placeholder="(?i)^master.*(港|HK)" aria-label="include" title="include 正则" />
             <input v-model="m.filter.exclude" class="mono" placeholder="中转" aria-label="exclude" title="exclude 正则" />
             <button class="mini-btn" title="实时匹配" @click="preview(i)"><SearchIcon /></button>
-            <div v-if="previews[i]" class="member-preview">
-              <div class="muted">匹配 {{ previews[i].matched }}/{{ previews[i].total }} 个节点</div>
-              <ul class="preview-list mono">
-                <li v-for="name in previews[i].names" :key="name">{{ name }}</li>
-              </ul>
-            </div>
+
           </template>
         </div>
         <button class="mini-btn danger" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
@@ -194,4 +200,14 @@ async function remove(): Promise<void> {
       <button @click="addMember('filter')">＋ filter</button>
     </div>
   </EntityDrawer>
+
+  <SheetDialog :open="previewOpen" :title="previewTitle" fill @close="previewOpen = false">
+    <p v-if="previewLoading" class="note">匹配中…</p>
+    <template v-else>
+      <p v-if="!previewData.matched" class="note">没有匹配到任何节点，请检查 include / exclude 正则。</p>
+      <ul v-else class="preview-list mono">
+        <li v-for="name in previewData.names" :key="name">{{ name }}</li>
+      </ul>
+    </template>
+  </SheetDialog>
 </template>

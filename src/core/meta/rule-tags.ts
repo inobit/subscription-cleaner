@@ -52,7 +52,7 @@ export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[
     conflicts.push({
       tag,
       rows: bucket.rows,
-      reason: `远程规则 tag 冲突: ${tag}（第 ${bucket.rows.map((i) => i + 1).join('、')} 行，规则集 ${slugs}）`,
+      reason: `第 ${bucket.rows.map((i) => i + 1).join('、')} 条规则生成的 Loon 远程规则名「${tag}」重复（规则集 ${slugs}），请改名`,
     });
   }
   return conflicts;

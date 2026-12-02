@@ -15,6 +15,7 @@ import SettingsView from './components/SettingsView.vue';
 import ToastHost from './components/ToastHost.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import PreviewModal from './components/PreviewModal.vue';
+import SheetDialog from './components/SheetDialog.vue';
 import LogoutIcon from './components/LogoutIcon.vue';
 import CopyButton from './components/CopyButton.vue';
 import SunIcon from './components/SunIcon.vue';
@@ -114,6 +115,9 @@ async function logout(): Promise<void> {
   toast.info('已退出');
 }
 
+/** 保存失败的完整问题清单，用弹层展示（避免一串 toast 滚走） */
+const saveProblems = ref<string[]>([]);
+
 async function saveMeta(next: any): Promise<void> {
   try {
     const res = await put<{ warnings?: string[]; affected?: string[] }>('/meta', next);
@@ -128,8 +132,9 @@ async function saveMeta(next: any): Promise<void> {
     }
   } catch (e) {
     const err = e as ApiError;
+    const problems = err.problems?.length ? err.problems : [err.message ?? String(e)];
+    saveProblems.value = [...new Set(problems)];
     toast.error(err.message ?? String(e));
-    for (const problem of err.problems ?? []) toast.error(problem);
     throw e;
   }
 }
@@ -179,6 +184,12 @@ function showPreview(payload: { text: string; title: string; filename: string })
 <template>
   <ToastHost />
   <ConfirmDialog />
+  <SheetDialog :open="saveProblems.length > 0" :title="`保存失败 · ${saveProblems.length} 处问题`" fill @close="saveProblems = []">
+    <ul class="problems-list">
+      <li v-for="problem in saveProblems" :key="problem">{{ problem }}</li>
+    </ul>
+  </SheetDialog>
+
   <PreviewModal :open="previewOpen" :title="previewTitle" :text="previewText" :filename="previewFilename" @close="previewOpen = false" />
 
   <div v-if="booting" class="boot-wrap"><span class="spinner" aria-hidden="true" />加载中…</div>

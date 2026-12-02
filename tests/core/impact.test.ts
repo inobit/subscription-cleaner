@@ -46,7 +46,7 @@ describe('编辑与发布解耦的影响面', () => {
       }],
     };
     const status = computeImpact(duplicated)['profile:P'];
-    expect(status.reasons.filter((r) => r === '规则集 missing 不存在')).toHaveLength(1);
+    expect(status.reasons.filter((r) => r === '第 1 条规则引用的规则集「missing」已被删除')).toHaveLength(1);
     expect(status.issues.filter((i) => i.fieldPath === 'rules[].ruleset')).toHaveLength(2);
   });
 

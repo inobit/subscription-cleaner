@@ -55,7 +55,7 @@ describe('Loon 规则集名称即 tag', () => {
       { final: 'PROXY' },
     ]);
     expect(loonTagConflicts(meta, profile)).toHaveLength(1);
-    expect(validateProfileForTarget(meta, profile).issues.some((i) => i.reason.startsWith('远程规则 tag 冲突'))).toBe(true);
+    expect(validateProfileForTarget(meta, profile).issues.some((i) => i.reason.includes('远程规则名'))).toBe(true);
   });
 
   it('不同名称不算冲突', () => {

@@ -178,9 +178,9 @@ function standardTagValue(r: any): string {
   return rule ? String(rule.name || rule.slug) : '';
 }
 
-/** 标准规则被删除后，行内仍显示原始 slug，避免出现一列空白 */
+/** 标准规则被删除后，内容列仍保留原来的引用，避免只剩一个空红框 */
 function standardContent(r: any): string {
-  if (standardMissing(r.rule)) return `旧值：${r.rule}（已删除）`;
+  if (standardMissing(r.rule)) return `旧值：${r.rule}`;
   const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
   return String(rule?.value ?? '');
 }
@@ -262,7 +262,7 @@ function typeOf(row: any): string {
   if (row.kind === 'ruleset') return 'RULE-SET';
   if (row.kind === 'standard') {
     const rule = (props.meta.rules ?? []).find((r: any) => r.slug === row.rule);
-    return rule ? ruleTypeLabel(rule.type) : '已删除';
+    return rule ? ruleTypeLabel(rule.type) : '';
   }
   return ruleTypeLabel(row.type);
 }
@@ -503,7 +503,7 @@ async function requestClose(): Promise<void> {
                 </select>
                 <input
                   v-else-if="r.kind === 'standard'" :value="standardContent(r)" disabled aria-label="内容"
-                  :title="standardMissing(r.rule) ? `标准规则 ${r.rule} 已删除，请删掉该行或恢复规则` : `来自标准规则库：${standardName(r.rule)}`"
+                  :title="standardMissing(r.rule) ? `标准规则 ${r.rule} 不存在，请删掉该行或恢复规则` : `来自标准规则库：${standardName(r.rule)}`"
                   :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }"
                 />
                 <input

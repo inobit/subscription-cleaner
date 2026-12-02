@@ -40,18 +40,24 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
 
   (profile.groups ?? []).forEach((selected, i) => {
     const group = groups.find((g) => g.name === selected.group);
-    if (!group) add(`策略组 ${selected.group} 不存在`, 'groups[].group', i);
-    else if (!groupTargets(group).includes(target)) add(`策略组 ${selected.group} 不支持 ${target}`, 'groups[].group', i);
+    if (!group) add(`选组第 ${i + 1} 项引用的策略组「${selected.group}」已被删除`, 'groups[].group', i);
+    else if (!groupTargets(group).includes(target)) {
+      add(`选组第 ${i + 1} 项的策略组「${selected.group}」不能用于 ${target}`, 'groups[].group', i);
+    }
   });
 
   (profile.localGroups ?? []).forEach((group, gi) => {
+    const label = `本地组「${group.name || `#${gi + 1}`}」第 ${0} 个成员`;
     group.members.forEach((member, mi) => {
+      const at = label.replace('第 0 个', `第 ${mi + 1} 个`);
       if ('group' in member) {
         const child = groups.find((g) => g.name === member.group);
-        if (!child) add(`子组 ${member.group} 不存在`, `localGroups[${gi}].members[].group`, mi);
-        else if (!groupTargets(child).includes(target)) add(`子组 ${member.group} 不支持 ${target}`, `localGroups[${gi}].members[].group`, mi);
+        if (!child) add(`${at}引用的策略组「${member.group}」已被删除`, `localGroups[${gi}].members[].group`, mi);
+        else if (!groupTargets(child).includes(target)) {
+          add(`${at}的策略组「${member.group}」不能用于 ${target}`, `localGroups[${gi}].members[].group`, mi);
+        }
       } else if ('builtin' in member && isBuiltin(member.builtin) && !builtinTargets(member.builtin).includes(target)) {
-        add(`内置策略 ${member.builtin} 不支持 ${target}`, `localGroups[${gi}].members[].builtin`, mi);
+        add(`${at}使用的内置策略「${member.builtin}」不支持 ${target}`, `localGroups[${gi}].members[].builtin`, mi);
       }
     });
   });
@@ -59,8 +65,10 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   const visible = profile.rules.map((entry, i) => ({ entry, i }))
     .filter(({ entry }) => !entry.only || entry.only.includes(target));
   const finals = visible.filter(({ entry }) => 'final' in entry);
-  if (finals.length !== 1) add('兜底规则必须恰好一条', 'rules[].final');
-  else if (finals[finals.length - 1].i !== visible[visible.length - 1].i) add('兜底规则必须固定在末尾', 'rules[].final');
+  if (finals.length !== 1) add(`配置必须恰好有一条兜底规则（当前 ${finals.length} 条）`, 'rules[].final');
+  else if (finals[finals.length - 1].i !== visible[visible.length - 1].i) {
+    add('兜底规则（MATCH / FINAL）必须放在最后一条', 'rules[].final');
+  }
 
   // Loon: [Remote Rule] 的 tag 来自名称，因此规则集行必填且互不重复
   for (const conflict of loonTagConflicts(meta, profile)) {
@@ -73,26 +81,28 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
       const slug = 'ruleset' in entry ? entry.ruleset
         : 'type' in entry && entry.type === 'ruleset' ? entry.value : null;
       if (slug && !(('name' in entry ? entry.name : '') ?? '').trim()) {
-        add(`规则集 ${slug} 在 Loon 需要名称（作为 [Remote Rule] 的 tag）`, 'rules[].name', i);
+        add(`第 ${i + 1} 条规则引用的规则集「${slug}」需要填写名称（作为 Loon 的 tag）`, 'rules[].name', i);
       }
     }
     if ('type' in entry && !canUseType(entry.type, target, false)) {
-      add(`规则类型 ${entry.type} 不支持 ${target}`, 'rules[].type', i);
+      add(`第 ${i + 1} 条规则的类型无法用于 ${target}`, 'rules[].type', i);
     }
     if ('ruleset' in entry) {
       const rs = rulesets.find((r) => r.slug === entry.ruleset);
-      if (!rs) add(`规则集 ${entry.ruleset} 不存在`, 'rules[].ruleset', i);
-      else if (!targetFeasible(rs.sources, target)) add(`规则集 ${entry.ruleset} 不支持 ${target}`, 'rules[].ruleset', i);
+      if (!rs) add(`第 ${i + 1} 条规则引用的规则集「${entry.ruleset}」已被删除`, 'rules[].ruleset', i);
+      else if (!targetFeasible(rs.sources, target)) {
+        add(`第 ${i + 1} 条规则引用的规则集「${entry.ruleset}」没有 ${target} 可用的源`, 'rules[].ruleset', i);
+      }
     }
     if ('rule' in entry) {
       const standard = standards.find((r) => r.slug === entry.rule);
-      if (!standard) add(`标准规则 ${entry.rule} 不存在`, 'rules[].rule', i);
+      if (!standard) add(`第 ${i + 1} 条规则引用的标准规则「${entry.rule}」已被删除`, 'rules[].rule', i);
       else if (!standardRuleTargets(standard, meta).includes(target)) {
-        add(`标准规则 ${standard.name} 不支持 ${target}`, 'rules[].rule', i);
+        add(`第 ${i + 1} 条规则引用的标准规则「${standard.name}」不能用于 ${target}`, 'rules[].rule', i);
       }
     }
     const policy = 'policy' in entry ? entry.policy : undefined;
-    if (!policyOk(policy)) add(`策略 ${policy} 不支持 ${target}`, 'rules[].policy', i);
+    if (!policyOk(policy)) add(`第 ${i + 1} 条规则的策略「${policy}」不能用于 ${target}`, 'rules[].policy', i);
   });
 
   return { problems, issues };

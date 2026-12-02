@@ -11,7 +11,7 @@ const meta: Meta = { groups: [], rulesets: [], rules: [], profiles: [baseProfile
 describe('配置按 target 严格校验', () => {
   it('不兼容类型返回明确问题与字段位置', () => {
     const result = validateProfileForTarget(meta, baseProfile);
-    expect(result.problems.some((p) => p.includes('geosite') && p.includes('loon'))).toBe(true);
+    expect(result.problems.some((p) => p.includes('第 1 条规则的类型') && p.includes('loon'))).toBe(true);
     expect(result.issues.some((i) => i.fieldPath === 'rules[].type' && i.rowIndex === 0)).toBe(true);
   });
 

@@ -176,24 +176,24 @@ function ownProblems(meta: Meta): ImpactMap {
     });
     profile.rules.forEach((entry, i) => {
       if ('ruleset' in entry && !rulesets.has(entry.ruleset)) {
-        put('profile', profile.name, `规则集 ${entry.ruleset} 不存在`, 'rules[].ruleset', i);
+        put('profile', profile.name, `第 ${i + 1} 条规则引用的规则集「${entry.ruleset}」已被删除`, 'rules[].ruleset', i);
       }
       if ('rule' in entry && !standards.has(entry.rule)) {
-        put('profile', profile.name, `标准规则 ${entry.rule} 不存在`, 'rules[].rule', i);
+        put('profile', profile.name, `第 ${i + 1} 条规则引用的标准规则「${entry.rule}」已被删除`, 'rules[].rule', i);
       }
       if ('ruleset' in entry && missingPolicy(entry.policy)) {
-        put('profile', profile.name, `策略组 ${entry.policy} 不存在`, 'rules[].policy', i);
+        put('profile', profile.name, `第 ${i + 1} 条规则的策略「${entry.policy}」已被删除`, 'rules[].policy', i);
       }
       if ('rule' in entry) {
         const standard = standards.get(entry.rule);
         const policy = entry.policy ?? standard?.defaultPolicy;
-        if (missingPolicy(policy)) put('profile', profile.name, `策略组 ${policy} 不存在`, 'rules[].policy', i);
+        if (missingPolicy(policy)) put('profile', profile.name, `第 ${i + 1} 条规则的策略「${policy}」已被删除`, 'rules[].policy', i);
       }
       if ('type' in entry && missingPolicy(entry.policy)) {
-        put('profile', profile.name, `策略组 ${entry.policy} 不存在`, 'rules[].policy', i);
+        put('profile', profile.name, `第 ${i + 1} 条规则的策略「${entry.policy}」已被删除`, 'rules[].policy', i);
       }
       if ('final' in entry && missingPolicy(entry.final)) {
-        put('profile', profile.name, `策略组 ${entry.final} 不存在`, 'rules[].final', i);
+        put('profile', profile.name, `兜底规则的策略「${entry.final}」已被删除`, 'rules[].final', i);
       }
     });
     for (const issue of validateProfileForTarget(meta, profile).issues) {
