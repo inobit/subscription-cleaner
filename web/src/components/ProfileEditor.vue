@@ -362,9 +362,9 @@ async function requestClose(): Promise<void> {
           <CopyButton :text="downloadUrl" title="复制配置下载链接" />
         </div>
         <details class="extra-block">
-          <summary>节点默认参数（extra，按 target）</summary>
+          <summary>节点默认参数</summary>
           <p class="note">节点自身解析出的字段优先；Loon 默认 udp / block-quic / fast-open / skip-cert-verify=default。</p>
-          <TargetExtraEditor v-model="form.extra" />
+          <TargetExtraEditor v-model="form.extra" :target="currentTarget" />
         </details>
       </section>
 
@@ -397,7 +397,7 @@ async function requestClose(): Promise<void> {
             <label>interval<input v-model.number="g.interval" type="number" /></label>
             <label>tolerance<input v-model.number="g.tolerance" type="number" /></label>
           </div>
-          <TargetExtraEditor v-model="g.extra" />
+          <TargetExtraEditor v-model="g.extra" :target="currentTarget" />
           <h4>成员（有序）</h4>
           <div v-for="(m, mi) in g.members" :key="mi" class="drag-item">
             <div class="edit-row" :class="{ dragging: memberDragIndex === mi }"
