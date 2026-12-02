@@ -106,7 +106,7 @@ async function copy(value: string): Promise<void> {
 
     <div class="card">
       <h2>API token（{{ tokens.length }}）</h2>
-      <LoadingBlock v-if="loading" fill label="正在加载 token…" />
+      <LoadingBlock v-if="loading" label="正在加载 token…" />
       <div v-else class="token-table">
         <div class="token-head">
           <span>名称</span><span>token</span><span>过期时间</span><span /><span />

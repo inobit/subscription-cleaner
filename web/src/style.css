@@ -433,10 +433,13 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .bottom-nav button {
     flex: 1; background: transparent; border: none; padding: 0;
     display: flex; align-items: center; justify-content: center;
+    /* 去掉移动端点击时的整块高亮闪一下 */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
   }
   .bottom-nav .label {
     font-size: 12px; padding: 7px 14px; border-radius: 999px; color: var(--muted);
-    transition: background .16s ease, color .16s ease;
+    transition: background-color .2s ease, color .2s ease;
   }
   .bottom-nav button.active { background: transparent; }
   .bottom-nav button.active .label {
@@ -515,10 +518,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .token-row + .token-row { border-top: 1px solid var(--line); }
   .token-card-body {
     display: grid; grid-template-columns: minmax(0, 1fr) 30px;
-    grid-template-areas: "name rotate" "value value" "expiry expiry";
+    grid-template-areas: "name rotate" "value rotate" "expiry rotate";
     gap: 6px 8px; align-items: center; width: 100%;
     padding: 10px 12px;
   }
+  .token-card-body > .mini-btn { grid-area: rotate; align-self: center; }
   .token-name { grid-area: name; font-weight: 600; }
   .token-value { grid-area: value; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
   .token-value .link { white-space: normal; text-align: left; word-break: break-all; }
@@ -639,6 +643,6 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 
 /* token 卡片较高：删除按钮纵向再收一点，避免看起来铺满整块 */
 @media (max-width: 899px) {
-  .token-row > .swipe-delete { top: 16px; right: 10px; bottom: 16px; width: 46px; border-radius: 8px; }
+  .token-row > .swipe-delete { top: 10px; right: 10px; bottom: 10px; width: 46px; border-radius: 8px; }
   .token-row.open .token-card-body { margin-right: 64px; width: calc(100% - 64px); }
 }
