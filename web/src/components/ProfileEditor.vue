@@ -172,16 +172,17 @@ function supportsTag(r: any): boolean {
   return false;
 }
 
-/** 标准规则在“内容”列展示它真正的值（域名 / CIDR / 规则集 slug） */
-function standardValue(slug: string): string {
-  const found = (props.meta.rules ?? []).find((r: any) => r.slug === slug);
-  return found ? String(found.value ?? '') : '';
-}
-
 /** 标准规则行在“名称”列展示的值：直接带出标准规则库里的名称 */
 function standardTagValue(r: any): string {
   const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
   return rule ? String(rule.name || rule.slug) : '';
+}
+
+/** 标准规则被删除后，行内仍显示原始 slug，避免出现一列空白 */
+function standardContent(r: any): string {
+  if (standardMissing(r.rule)) return `旧值：${r.rule}（已删除）`;
+  const rule = (props.meta.rules ?? []).find((x: any) => x.slug === r.rule);
+  return String(rule?.value ?? '');
 }
 
 function standardName(slug: string): string {
@@ -252,10 +253,17 @@ function toggleStandard(rule: any): void {
     noResolve: Boolean(rule.noResolve),
   });
 }
+function standardMissing(slug: string): boolean {
+  return !(props.meta.rules ?? []).some((r: any) => r.slug === slug);
+}
+
 function typeOf(row: any): string {
   if (row.kind === 'final') return finalName.value;
   if (row.kind === 'ruleset') return 'RULE-SET';
-  if (row.kind === 'standard') return ruleTypeLabel((props.meta.rules ?? []).find((r: any) => r.slug === row.rule)?.type ?? '');
+  if (row.kind === 'standard') {
+    const rule = (props.meta.rules ?? []).find((r: any) => r.slug === row.rule);
+    return rule ? ruleTypeLabel(rule.type) : '已删除';
+  }
   return ruleTypeLabel(row.type);
 }
 
@@ -493,7 +501,11 @@ async function requestClose(): Promise<void> {
                   <option value="">选择规则集</option>
                   <option v-for="option in rulesetChoices(r.ruleset)" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
-                <input v-else-if="r.kind === 'standard'" :value="standardValue(r.rule)" disabled aria-label="内容" :title="`来自标准规则库：${standardName(r.rule)}`" :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }" />
+                <input
+                  v-else-if="r.kind === 'standard'" :value="standardContent(r)" disabled aria-label="内容"
+                  :title="standardMissing(r.rule) ? `标准规则 ${r.rule} 已删除，请删掉该行或恢复规则` : `来自标准规则库：${standardName(r.rule)}`"
+                  :class="{ 'bad-field': badRuleField('rule', i) || badStandard(r.rule) }"
+                />
                 <input
                   v-if="r.kind === 'standard'" :value="standardTagValue(r)" disabled aria-label="名称" class="mono"
                 />
