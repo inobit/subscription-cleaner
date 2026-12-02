@@ -5,6 +5,7 @@ import { collectRuleDependencies, resolveRule } from './rules.ts';
 import { rankedSources } from '../meta/rule-sources.ts';
 import { configNodeExtra, mergeMihomoNode } from './extra.ts';
 import { baseRuleSetRefs } from '../meta/base-refs.ts';
+import { chainFront, resolveChainIn } from './chain.ts';
 
 const OWNED_KEYS = ['proxies', 'proxy-groups', 'rule-providers', 'rules'];
 
@@ -106,6 +107,12 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
   }
 
   const nodeExtra = configNodeExtra(profile, 'mihomo');
+  // 链式节点：dialer-proxy 原样输出，前置只能是另一个节点，且不能成环
+  for (const node of nodes) {
+    if (!chainFront(node)) continue;
+    const resolved = resolveChainIn(node, nodes);
+    if (resolved.problem) report.problems.push(resolved.problem);
+  }
   const output = {
     proxies: nodes.map((node) => mergeMihomoNode(node, nodeExtra)),
     'proxy-groups': groups.map((g) => ({

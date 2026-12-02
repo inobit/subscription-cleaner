@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import CopyButton from './CopyButton.vue';
-import { post, put } from '../api';
+import { api, post, put } from '../api';
 import { toast } from '../notify';
 
 const props = defineProps<{
@@ -21,12 +21,14 @@ const blank = () => ({
   pbk: '', sid: '', wsPath: '', wsHost: '', grpcService: '',
   h2Host: '', h2Path: '', httpHost: '', httpPath: '',
   obfs: '', obfsPassword: '', up: '', down: '', ports: '',
+  /** 前置代理（上一跳）：mihomo 的 dialer-proxy，client → 前置 → 本节点 → 目标 */
+  front: '',
 });
 type Form = ReturnType<typeof blank>;
 
 /** 各协议在表单里已覆盖的字段，其余原样保留在 extra 里，保证来回转换不丢信息 */
 const CONSUMED: Record<string, string[]> = {
-  common: ['name', 'type', 'server', 'port', 'udp'],
+  common: ['name', 'type', 'server', 'port', 'udp', 'dialer-proxy'],
   vless: ['uuid', 'network', 'tls', 'flow', 'servername', 'skip-cert-verify', 'alpn',
     'client-fingerprint', 'encryption', 'reality-opts', 'ws-opts', 'grpc-opts', 'h2-opts', 'http-opts'],
   hysteria2: ['password', 'sni', 'ports', 'up', 'down', 'obfs', 'obfs-password', 'skip-cert-verify', 'alpn', 'fingerprint'],
@@ -96,6 +98,7 @@ function nodeToForm(node: Record<string, any>): void {
     httpPath: Array.isArray(http?.path) ? http.path.join(',') : '',
     obfs: node.obfs ?? '', obfsPassword: node['obfs-password'] ?? '',
     up: node.up ?? '', down: node.down ?? '', ports: node.ports ?? '',
+    front: node['dialer-proxy'] ?? '',
   });
   const rest: Record<string, any> = {};
   const skip = new Set(consumed(String(form.type)));
@@ -174,6 +177,7 @@ function formToNode(): Record<string, any> {
   }
 
   if (form.skipCert) node['skip-cert-verify'] = true;
+  if (form.front.trim()) node['dialer-proxy'] = form.front.trim();
 
   let rest: Record<string, any> = {};
   if (extra.value.trim() && extra.value.trim() !== '{}') {
@@ -284,6 +288,21 @@ async function switchToForm(): Promise<void> {
 }
 
 const editingId = ref<number | null>(null);
+/** 前置代理候选：只能是其它节点名 */
+const frontOptions = ref<string[]>([]);
+/** 历史数据里的前置可能已不存在或不是节点，单独列出来让用户重选 */
+const staleFront = computed(() => Boolean(form.front) && !frontOptions.value.includes(form.front));
+
+async function loadFrontOptions(): Promise<void> {
+  try {
+    const res = await api<any>('/nodes');
+    const current = editingId.value;
+    frontOptions.value = (res.nodes ?? [])
+      .filter((n: any) => n.id !== current)
+      .map((n: any) => String(n.data?.name ?? ''))
+      .filter(Boolean);
+  } catch { frontOptions.value = []; }
+}
 const sourceLabel = ref('');
 
 watch(() => props.open, (open) => {
@@ -305,6 +324,7 @@ watch(() => props.open, (open) => {
   snapshot.value = JSON.stringify(form);
   extraSnapshot.value = extra.value;
   linkSnapshot.value = link.value;
+  void loadFrontOptions();
 }, { immediate: true });
 
 async function save(): Promise<void> {
@@ -367,6 +387,15 @@ async function save(): Promise<void> {
         <label>server<input v-model="form.server" class="mono" /></label>
         <label>port<input v-model.number="form.port" type="number" /></label>
       </div>
+      <label>
+        前置代理（可选）
+        <select v-model="form.front" class="mono">
+          <option value=""></option>
+          <option v-if="staleFront" :value="form.front">{{ form.front }}（已不存在，请重选）</option>
+          <option v-for="option in frontOptions" :key="option" :value="option">{{ option }}</option>
+        </select>
+      </label>
+      <p class="note">只能选另一个节点：客户端 → 前置节点 → 本节点 → 目标；mihomo 生成 dialer-proxy，Loon 生成 [Proxy Chain]。</p>
 
       <template v-if="form.type === 'vless'">
         <label>uuid<input v-model="form.uuid" class="mono" /></label>

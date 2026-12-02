@@ -92,7 +92,9 @@ function latencyOf(node: StoredNode): { text: string; className: string } | null
 }
 
 function summaryOf(node: StoredNode): string {
-  return `${String(node.data.type ?? '').toUpperCase()} · ${node.data.server ?? ''}:${node.data.port ?? ''}`;
+  const base = `${String(node.data.type ?? '').toUpperCase()} · ${node.data.server ?? ''}:${node.data.port ?? ''}`;
+  const front = String(node.data['dialer-proxy'] ?? '').trim();
+  return front ? `${base} · 前置 ${front}` : base;
 }
 
 /** 分组：手动节点 + 每个节点源（源没有节点也显示分组头，便于配置） */

@@ -5,8 +5,9 @@ import { ruleUrl } from './mihomo.ts';
 import { collectRuleDependencies, resolveRule } from './rules.ts';
 import { targetFeasible } from '../meta/rule-sources.ts';
 import { appendLoonExtra, configNodeExtra } from './extra.ts';
+import { chainFront, loonChainName, resolveChainIn } from './chain.ts';
 
-const OWNED_SECTIONS = ['Proxy', 'Remote Proxy', 'Proxy Group', 'Rule', 'Remote Rule'];
+const OWNED_SECTIONS = ['Proxy', 'Remote Proxy', 'Proxy Chain', 'Proxy Group', 'Rule', 'Remote Rule'];
 
 function quote(value: string): string {
   if (value.includes('"')) throw new Error(`值不能包含引号: ${value}`);
@@ -120,6 +121,22 @@ export function validateLoonConfig(text: string): string[] {
   const groupNames = new Set(groupLines.map((l) => l.split('=')[0].trim()));
   if (proxyNames.size !== proxyLines.length) errors.push('[Proxy] 存在重复节点名');
   if (groupNames.size !== groupLines.length) errors.push('[Proxy Group] 存在重复组名');
+  // 代理链是独立策略，可被组/规则引用，校验成员时必须把它算作已定义
+  const chainLines = content('Proxy Chain');
+  const chainNames = new Set(chainLines.map((l) => l.split('=')[0].trim()));
+  if (chainNames.size !== chainLines.length) errors.push('[Proxy Chain] 存在重复链名');
+  for (const line of chainLines) {
+    const [head, ...rest] = line.split('=');
+    if (!head?.trim() || !rest.length) { errors.push(`[Proxy Chain] 行格式非法: ${line.slice(0, 40)}`); continue; }
+    const members = rest.join('=').split(',').map((p) => p.trim()).filter(Boolean);
+    for (const member of members) {
+      if (/^udp\s*=/.test(member)) continue;
+      if (!proxyNames.has(member) && !groupNames.has(member) && !chainNames.has(member)) {
+        errors.push(`代理链 ${head.trim()} 引用了不存在的成员: ${member}`);
+      }
+    }
+  }
+
   for (const line of proxyLines) {
     if (!/=\s*(VLESS|Hysteria2),/.test(line)) errors.push(`[Proxy] 行格式非法: ${line.slice(0, 40)}`);
   }
@@ -134,7 +151,7 @@ export function validateLoonConfig(text: string): string[] {
     }
     for (const part of parts.slice(1)) {
       if (part.includes('=')) break;
-      if (!proxyNames.has(part) && !groupNames.has(part) && !builtins.has(part)) {
+      if (!proxyNames.has(part) && !groupNames.has(part) && !chainNames.has(part) && !builtins.has(part)) {
         errors.push(`策略组引用了不存在的成员: ${part}`);
       }
     }
@@ -170,6 +187,37 @@ export function renderLoon(options: RenderOptions): LoonOutput {
     }
   }).filter(Boolean));
 
+  // 链式代理：节点上的 dialer-proxy 串成 Loon 的 [Proxy Chain]，引用处替换成链名
+  const chainNameOf = new Map<string, string>();
+  const chainLines: string[] = [];
+  const groupNamesForChain = new Set([
+    ...meta.groups.map((g) => String(g.name)),
+    ...(profile.localGroups ?? []).map((g) => String(g.name)),
+  ]);
+  for (const node of nodes) {
+    if (!chainFront(node)) continue;
+    const name = String(node.name ?? '');
+    const resolved = resolveChainIn(node, nodes, { groupNames: groupNamesForChain });
+    if (resolved.problem) {
+      report.problems.push(resolved.problem);
+      continue;
+    }
+    if (resolved.hops.length < 2) continue;
+    const chainName = loonChainName(name);
+    chainNameOf.set(name, chainName);
+    chainLines.push(`${chainName} = ${resolved.hops.join(',')}, udp=true`);
+  }
+  generated.set('Proxy Chain', chainLines);
+
+  /** 组与规则里的成员/策略名，若该节点有链式则换成链名 */
+  const policyName = (name: string): string => chainNameOf.get(name) ?? name;
+  // 保留原有分隔与空格（Loon 的 FINAL 行写成 `FINAL, PROXY`）
+  const mapPolicies = (line: string): string =>
+    line.split(',').map((token) => {
+      const match = /^(\s*)(.*?)(\s*)$/.exec(token);
+      return match ? `${match[1]}${policyName(match[2])}${match[3]}` : token;
+    }).join(',');
+
   const allRulesets = meta.rulesets;
   const metaForRules = { ...meta, rulesets: allRulesets };
   const deps = collectRuleDependencies(profile, metaForRules, 'loon');
@@ -184,7 +232,8 @@ export function renderLoon(options: RenderOptions): LoonOutput {
   generated.set(
     'Proxy Group',
     groups.map((g) => {
-      const head = g.members.length ? `${g.name} = ${g.type}, ${g.members.join(', ')}` : `${g.name} = ${g.type}`;
+      const members = g.members.map((m) => policyName(m));
+      const head = members.length ? `${g.name} = ${g.type}, ${members.join(', ')}` : `${g.name} = ${g.type}`;
       const params = Object.entries(g.params).map(([k, v]) => ` ${k} = ${v}`);
       if (g.icon) params.push(` img-url = ${g.icon}`);
       return params.length ? `${head},${params.join(',')}` : head;
@@ -208,8 +257,8 @@ export function renderLoon(options: RenderOptions): LoonOutput {
     if (entry.only && !entry.only.includes('loon')) continue;
     const resolved = resolveRule(entry, metaForRules, 'loon', (slug, options) => ruleUrl(rulesBaseUrl, slug, 'list', token, options));
     if (resolved.problem) report.problems.push(resolved.problem);
-    if (resolved.line) rules.push(resolved.line);
-    if (resolved.remote) remoteRules.push(resolved.remote);
+    if (resolved.line) rules.push(mapPolicies(resolved.line));
+    if (resolved.remote) remoteRules.push(resolved.remote.replace(/policy = ([^,]+)/, (_, p: string) => `policy = ${policyName(p.trim())}`));
   }
   if (!rules.some((r) => r.toUpperCase().startsWith('FINAL,'))) {
     report.problems.push('缺少 FINAL 兜底规则（固定末尾，不可拖动）');
