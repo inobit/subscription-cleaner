@@ -96,3 +96,23 @@ describe('no-resolve 变体', () => {
     expect(out[6]).toBe('IP-CIDR,9.9.9.0/24,no-resolve');
   });
 });
+
+describe('域名后缀标记与行为不匹配', () => {
+  it('+.gov 这类单级后缀也能解析（domain / classical）', () => {
+    const text = 'payload:\n  - "+.gov"\n  - "+.mil"\n';
+    for (const behavior of ['domain', 'classical'] as const) {
+      const parsed = parseRules(text, 'clash-yaml', behavior);
+      expect(parsed.entries.map((e) => `${e.type},${e.value}`)).toEqual(['DOMAIN-SUFFIX,gov', 'DOMAIN-SUFFIX,mil']);
+      expect(parsed.dropped).toBe(0);
+      const emitted = emitRules(parsed.entries, 'yaml', behavior);
+      expect(emitted.kept).toBe(2);
+    }
+  });
+
+  it('PROCESS-NAME 只在 classical 下保留，domain 全部丢弃', () => {
+    const text = 'payload:\n  - PROCESS-NAME,frpc\n  - PROCESS-NAME,frps\n';
+    expect(parseRules(text, 'clash-yaml', 'domain').entries).toHaveLength(0);
+    expect(parseRules(text, 'clash-yaml', 'domain').dropped).toBe(2);
+    expect(parseRules(text, 'clash-yaml', 'classical').entries).toHaveLength(2);
+  });
+});

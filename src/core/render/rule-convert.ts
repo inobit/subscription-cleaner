@@ -79,8 +79,15 @@ export function parseRules(text: string, format: SourceFormat, behavior: RuleBeh
       continue;
     }
 
-    const value = line.startsWith('+.') ? line.slice(2) : line;
+    // 域名后缀标记：`+.gov` / `.gov` 都表示后缀匹配（TLD 只有一级，不能靠裸域名正则识别）
+    const suffixMarked = /^\+\.|^\./.test(line);
+    const value = line.replace(/^\+\./, '').replace(/^\./, '');
     if (!value) { dropped++; continue; }
+
+    if (suffixMarked && behavior !== 'ipcidr') {
+      entries.push({ type: 'DOMAIN-SUFFIX', value, params: [] });
+      continue;
+    }
 
     if (behavior === 'ipcidr') {
       const type = cidrType(value);
@@ -128,17 +135,22 @@ export interface EmitResult {
   body: string;
   kept: number;
   dropped: number;
+  /** 被目标端丢弃的类型（去重），用于给出可读的失败原因 */
+  droppedTypes: string[];
 }
 
 /** 发射：按 (目标格式, behavior) 分派；目标端不支持的类型丢弃并计数 */
 export function emitRules(entries: RuleEntry[], ext: TargetExt, behavior: RuleBehavior): EmitResult {
   const banned = new Set(NOT_EMITTABLE[ext]);
   const kept: RuleEntry[] = [];
+  const droppedTypes = new Set<string>();
   let dropped = 0;
   for (const entry of entries) {
     // domain behavior 的 yaml payload 只能表达后缀匹配：精确/关键词会被降格，直接丢弃并计数
-    if (ext === 'yaml' && behavior === 'domain' && entry.type !== 'DOMAIN-SUFFIX') { dropped++; continue; }
-    if (banned.has(entry.type)) { dropped++; continue; }
+    if (ext === 'yaml' && behavior === 'domain' && entry.type !== 'DOMAIN-SUFFIX') {
+      dropped++; droppedTypes.add(entry.type); continue;
+    }
+    if (banned.has(entry.type)) { dropped++; droppedTypes.add(entry.type); continue; }
     kept.push(entry);
   }
 
@@ -155,5 +167,5 @@ export function emitRules(entries: RuleEntry[], ext: TargetExt, behavior: RuleBe
   const body = ext === 'yaml'
     ? yaml.dump({ payload: lines }, { lineWidth: -1, noRefs: true })
     : lines.join('\n') + '\n';
-  return { body, kept: kept.length, dropped };
+  return { body, kept: kept.length, dropped, droppedTypes: [...droppedTypes] };
 }

@@ -160,7 +160,9 @@ export function createRulesRouter(): Hono {
             at: Date.now(), sourceUrl: source.url, sourceFormat: format,
             mode: droppedTotal > 0 ? 'extract' : 'convert',
             kept: 0, dropped: droppedTotal, outcome: 'error',
-            error: parsed.entries.length ? '目标端没有可发射的条目' : '转换后为空集',
+            error: parsed.entries.length
+              ? `${ext === 'list' ? 'Loon' : 'mihomo'} 无法表达这些类型：${emitted.droppedTypes.join(', ') || '未知'}（丢弃 ${droppedTotal} 条）`
+              : `源内容与 behavior=${ruleset.behavior} 不匹配，${droppedTotal} 条全部被丢弃`,
           };
           throw new Error(failure.error);
         }
