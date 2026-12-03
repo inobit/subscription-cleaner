@@ -45,9 +45,9 @@ onUnmounted(() => window.removeEventListener('focus', onFocus));
 </script>
 
 <template>
-  <aside class="read-log" aria-label="配置拉取记录">
+  <aside class="read-log" aria-label="配置请求记录">
     <header class="read-log-head">
-      <h2>配置拉取记录</h2>
+      <h2>配置请求记录</h2>
       <button
         class="mini-btn" :class="{ 'icon-spin': loading }"
         :disabled="loading" title="刷新记录" aria-label="刷新记录" @click="refresh"
@@ -61,12 +61,12 @@ onUnmounted(() => window.removeEventListener('focus', onFocus));
           <span
             v-if="entry.outcome !== 'ok'" class="badge warn"
             title="自检未通过，返回的是上一次成功渲染的旧快照"
-          >fallback</span>
+          >last-good</span>
         </span>
         <span class="read-meta mono">{{ entry.target }} · {{ entry.ip || '未知 IP' }}</span>
       </li>
     </ul>
-    <p v-else-if="loaded" class="empty">暂无拉取记录</p>
+    <p v-else-if="loaded" class="empty">暂无请求记录</p>
     <p v-else class="empty">正在加载…</p>
   </aside>
 </template>
