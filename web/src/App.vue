@@ -134,12 +134,10 @@ async function logout(): Promise<void> {
 /** 保存失败的完整问题清单，用弹层展示（避免一串 toast 滚走） */
 const saveProblems = ref<string[]>([]);
 
-async function saveMeta(next: any, options: { silent?: boolean } = {}): Promise<void> {
+async function saveMeta(next: any): Promise<void> {
   try {
     const res = await put<{ warnings?: string[]; affected?: string[] }>('/meta', next);
     await load();
-    // silent：纯重排这类不改实体内容的保存，不弹提示（避免上下移动时刷屏）
-    if (options.silent) return;
     toast.info('已保存');
     for (const warning of res.warnings ?? []) toast.warn(warning);
     if (res.affected?.length) {

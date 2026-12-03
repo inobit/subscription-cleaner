@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import TrashIcon from './TrashIcon.vue';
 import SearchIcon from './SearchIcon.vue';
+import MoveToolbar from './MoveToolbar.vue';
 import CopyButton from './CopyButton.vue';
 import LinkTokenInput from './LinkTokenInput.vue';
 import { currentLinkToken, linkToken } from '../token-store';
@@ -15,6 +16,7 @@ import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from '..
 import { rulesetFeasible, type RuleTarget } from '../rule-sources';
 import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, uniqueReasons, type ImpactMap } from '../impact';
+import { moveInArray } from '../list-order';
 
 const props = defineProps<{
   meta: any;
@@ -49,6 +51,10 @@ const memberDragIndex = ref<number | null>(null);
 const nodeNames = ref<string[]>([]);
 const saveIssues = ref<Array<{ fieldPath: string; rowIndex?: number; reason: string }>>([]);
 const { openKey: swipeOpen, onTouchStart, onTouchMove, onTouchEnd } = useSwipe();
+
+/** 规则列表当前选中的行（form.rules 下标）：选中才显示上下移动按钮 */
+const activeRule = ref<number | null>(null);
+const toolbarPos = ref<{ top: number; right: number } | null>(null);
 
 function normalize(r: any): any {
   if ('final' in r || r.type === 'final') return { kind: 'final', final: r.final ?? r.value };
@@ -85,6 +91,10 @@ const linkPrefix = computed(() => `${location.origin}/${form.value.target}?token
 const downloadUrl = computed(() => `${linkPrefix.value}${currentLinkToken()}`);
 const normalRows = computed(() => form.value.rules.map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== 'final'));
 const finalRow = computed(() => form.value.rules.find((r: any) => r.kind === 'final'));
+/** 选中行在非 final 规则里的序号，用来判断能否上移 / 下移 */
+const activePos = computed(() => normalRows.value.findIndex(({ i }) => i === activeRule.value));
+const canMoveUp = computed(() => activePos.value > 0);
+const canMoveDown = computed(() => activePos.value >= 0 && activePos.value < normalRows.value.length - 1);
 const impactStatus = computed(() => statusOf(props.impactMap, 'profile', props.profile?.name));
 const finalIndex = computed(() => form.value.rules.findIndex((r: any) => r.kind === 'final'));
 watch(() => form.value.target, () => { void loadNodes(); });
@@ -127,6 +137,8 @@ function initialize(profile: any | null): void {
   saveIssues.value = [];
   dragIndex.value = null;
   memberDragIndex.value = null;
+  activeRule.value = null;
+  toolbarPos.value = null;
 }
 
 async function loadNodes(): Promise<void> {
@@ -213,6 +225,8 @@ async function dropLocalGroup(index: number): Promise<void> {
 async function removeRule(index: number): Promise<void> {
   if (!await askConfirm('删除这条规则？')) return;
   form.value.rules.splice(index, 1);
+  activeRule.value = null;
+  toolbarPos.value = null;
 }
 function moveLocalMember(group: any, index: number | string): void {
   index = Number(index);
@@ -230,7 +244,11 @@ async function previewFilter(member: any): Promise<void> {
   } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
 }
 
-function addRule(): void { form.value.rules.unshift({ kind: 'direct', type: 'domain-suffix', value: '', policy: 'DIRECT' }); }
+function addRule(): void {
+  form.value.rules.unshift({ kind: 'direct', type: 'domain-suffix', value: '', policy: 'DIRECT' });
+  activeRule.value = null;
+  toolbarPos.value = null;
+}
 function changeType(row: any, type: string): void {
   if (type === 'ruleset') {
     Object.assign(row, { kind: 'ruleset', ruleset: row.value ?? row.ruleset ?? '', policy: row.policy ?? '' });
@@ -254,12 +272,96 @@ function dropRule(index: number): void {
   const finals = form.value.rules.filter((r: any) => r.kind === 'final');
   form.value.rules.splice(0, form.value.rules.length, ...rows, ...finals);
   dragIndex.value = null;
+  activeRule.value = null;
+  toolbarPos.value = null;
 }
+
+/** 选中行对应的 DOM（移动后下标会变，所以每次现查） */
+function activeRowEl(): HTMLElement | null {
+  if (activeRule.value === null) return null;
+  return document.querySelector<HTMLElement>(`.config-editor .edit-row[data-rule-i="${activeRule.value}"]`);
+}
+
+/** 工具条贴在选中行右端（上下移动时视角跟随） */
+function syncToolbar(): void {
+  const row = activeRowEl();
+  if (!row) { toolbarPos.value = null; return; }
+  const rect = row.getBoundingClientRect();
+  const center = rect.top + rect.height / 2;
+  const min = 200;
+  const max = window.innerHeight - 100;
+  toolbarPos.value = {
+    top: Math.round(Math.min(Math.max(center, min), Math.max(min, max))),
+    right: Math.max(12, Math.round(window.innerWidth - rect.right)),
+  };
+}
+
+/** 把选中的行滚回视野内（吸顶的 appbar / page-header 会遮住行，所以自己算区间） */
+function revealActive(): void {
+  const row = activeRowEl();
+  if (!row) return;
+  const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 58;
+  const top = headerH + 56;
+  const bottom = window.innerHeight - (window.matchMedia('(max-width: 899px)').matches ? 104 : 24);
+  const rect = row.getBoundingClientRect();
+  const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
+  if (delta) window.scrollBy({ top: delta, behavior: 'smooth' });
+}
+
+function selectRule(index: number): void {
+  activeRule.value = index;
+  void nextTick(syncToolbar);
+}
+
+/** 和上下相邻的非 final 规则互换位置；只改本地 form，跟其它字段一起保存 */
+function moveRule(delta: -1 | 1): void {
+  const pos = activePos.value;
+  const rows = form.value.rules.filter((r: any) => r.kind !== 'final');
+  const next = moveInArray(rows, pos, delta);
+  if (!next) return;
+  const finals = form.value.rules.filter((r: any) => r.kind === 'final');
+  form.value.rules.splice(0, form.value.rules.length, ...next, ...finals);
+  activeRule.value = pos + delta;
+  void nextTick(() => { syncToolbar(); revealActive(); });
+}
+
+/** 点到别处就取消选中，按钮随之消失 */
+function onDocPointerDown(event: Event): void {
+  if (activeRule.value === null) return;
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (target.closest('.move-toolbar')) return;
+  if (target.closest(`.edit-row[data-rule-i="${activeRule.value}"]`)) return;
+  activeRule.value = null;
+  toolbarPos.value = null;
+}
+
+function onDocKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && activeRule.value !== null) {
+    activeRule.value = null;
+    toolbarPos.value = null;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('scroll', syncToolbar, { passive: true });
+  window.addEventListener('resize', syncToolbar);
+  window.addEventListener('pointerdown', onDocPointerDown, true);
+  window.addEventListener('keydown', onDocKeydown);
+});
+onUnmounted(() => {
+  window.removeEventListener('scroll', syncToolbar);
+  window.removeEventListener('resize', syncToolbar);
+  window.removeEventListener('pointerdown', onDocPointerDown, true);
+  window.removeEventListener('keydown', onDocKeydown);
+});
 
 function standardEnabled(slug: string): boolean {
   return form.value.rules.some((r: any) => r.kind === 'standard' && r.rule === slug);
 }
 function toggleStandard(rule: any): void {
+  activeRule.value = null;
+  toolbarPos.value = null;
   if (standardEnabled(rule.slug)) form.value.rules = form.value.rules.filter((r: any) => !(r.kind === 'standard' && r.rule === rule.slug));
   else form.value.rules.unshift({
     kind: 'standard',
@@ -492,8 +594,14 @@ async function requestClose(): Promise<void> {
         <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
         <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
           <div
-            class="edit-row rule-row swipe-row" :class="{ dragging: dragIndex === i, 'has-nr': supportsNoResolve(r), open: swipeOpen === `rule-${i}` }"
+            class="edit-row rule-row swipe-row"
+            :class="{
+              dragging: dragIndex === i, 'has-nr': supportsNoResolve(r),
+              open: swipeOpen === `rule-${i}`, active: activeRule === i,
+            }"
+            :data-rule-i="i"
             :style="{ '--cols': supportsNoResolve(r) ? 5 : 4 }" @dragover.prevent @drop="dropRule(i)"
+            @click="selectRule(i)"
             @touchstart="onTouchStart(`rule-${i}`, $event)"
             @touchmove="onTouchMove($event, $event.currentTarget as HTMLElement)"
             @touchend="onTouchEnd(`rule-${i}`, $event, $event.currentTarget as HTMLElement)"
@@ -574,6 +682,13 @@ async function requestClose(): Promise<void> {
         </div>
       </section>
     </div>
+
+    <MoveToolbar
+      v-if="activeRule !== null && toolbarPos"
+      :can-up="canMoveUp" :can-down="canMoveDown"
+      :top="toolbarPos.top" :right="toolbarPos.right"
+      @up="moveRule(-1)" @down="moveRule(1)"
+    />
 
     <div class="editor-foot">
       <button title="放弃未保存的修改" @click="cancel">取消</button>

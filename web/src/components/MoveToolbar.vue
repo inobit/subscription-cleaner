@@ -2,8 +2,6 @@
 import ChevronUpIcon from './ChevronUpIcon.vue';
 
 defineProps<{
-  /** 当前选中的条目名称 */
-  label?: string;
   canUp?: boolean;
   canDown?: boolean;
   busy?: boolean;
@@ -16,7 +14,6 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'up'): void;
   (e: 'down'): void;
-  (e: 'close'): void;
 }>();
 </script>
 
@@ -28,13 +25,11 @@ const emit = defineEmits<{
       '--toolbar-right': right == null ? undefined : `${right}px`,
     }"
   >
-    <span class="move-label" :title="label">{{ label }}</span>
     <button class="move-btn" :disabled="!canUp || busy" title="上移一位" aria-label="上移一位" @click.stop="emit('up')">
       <ChevronUpIcon />
     </button>
     <button class="move-btn down" :disabled="!canDown || busy" title="下移一位" aria-label="下移一位" @click.stop="emit('down')">
       <ChevronUpIcon />
     </button>
-    <button class="move-btn close" title="取消选中" aria-label="取消选中" @click.stop="emit('close')">✕</button>
   </div>
 </template>
