@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { toast } from '../notify';
+import { askConfirm, toast } from '../notify';
 
 type ExtraValue = string | number | boolean;
 type ExtraTarget = 'mihomo' | 'loon';
@@ -66,7 +66,10 @@ function add(): void {
   commit();
 }
 
-function remove(index: number): void {
+async function remove(index: number): Promise<void> {
+  const row = rows.value[index];
+  if (!row || !await askConfirm(`删除 ${row.target} 的 extra？`)) return;
+  // 确认后才改本地行并回写，避免确认框停留期间 v-model 已被改写
   rows.value.splice(index, 1);
   commit();
 }

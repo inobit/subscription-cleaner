@@ -200,7 +200,20 @@ function addMember(group: any, kind: string): void {
         : { filter: { include: '', exclude: '' } };
   group.members.push(m);
 }
-function dropLocalMember(group: any, index: number | string): void { group.members.splice(Number(index), 1); }
+async function dropLocalMember(group: any, index: number | string): Promise<void> {
+  if (!await askConfirm('删除该成员？')) return;
+  group.members.splice(Number(index), 1);
+}
+/** 删除整个本配置专用策略组（成员与 extra 会一并消失） */
+async function dropLocalGroup(index: number): Promise<void> {
+  const name = form.value.localGroups[index]?.name;
+  if (!await askConfirm(`删除本配置策略组「${name || index + 1}」？其成员与 extra 会一并移除。`)) return;
+  form.value.localGroups.splice(index, 1);
+}
+async function removeRule(index: number): Promise<void> {
+  if (!await askConfirm('删除这条规则？')) return;
+  form.value.rules.splice(index, 1);
+}
 function moveLocalMember(group: any, index: number | string): void {
   index = Number(index);
   if (memberDragIndex.value === null || memberDragIndex.value === index) return;
@@ -397,7 +410,7 @@ async function requestClose(): Promise<void> {
         <div v-for="(g, gi) in form.localGroups" :key="gi" class="local-group">
           <div class="row">
             <strong>组 {{ gi + 1 }}</strong>
-            <button class="danger" title="删除该本配置策略组" @click="form.localGroups.splice(gi, 1)">删除</button>
+            <button class="danger" title="删除该本配置策略组" @click="dropLocalGroup(gi)">删除</button>
           </div>
           <div class="two">
             <label>名称<input v-model="g.name" placeholder="例如 PROXY" /></label>
@@ -533,9 +546,9 @@ async function requestClose(): Promise<void> {
                   ></button>
                 </div>
               </div>
-              <button class="mini-btn danger only-desktop" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
+              <button class="mini-btn danger only-desktop" title="删除规则" @click="removeRule(i)"><TrashIcon /></button>
             </div>
-            <button class="swipe-delete only-mobile" title="删除规则" @click="form.rules.splice(i, 1)"><TrashIcon /></button>
+            <button class="swipe-delete only-mobile" title="删除规则" @click="removeRule(i)"><TrashIcon /></button>
           </div>
         </div>
 

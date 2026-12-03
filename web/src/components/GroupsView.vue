@@ -108,6 +108,10 @@ function dropMember(index: number): void {
   form.members.splice(index, 0, moved);
   dragIndex.value = null;
 }
+async function removeMember(index: number): Promise<void> {
+  if (!await askConfirm('删除该成员？')) return;
+  form.members.splice(index, 1);
+}
 
 /** 正则匹配预览：弹层列出全部命中的节点名（节点取自 nodes 表） */
 async function preview(index: number): Promise<void> {
@@ -219,9 +223,9 @@ async function remove(): Promise<void> {
 
           </template>
         </div>
-        <button class="mini-btn danger only-desktop" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
+        <button class="mini-btn danger only-desktop" title="删除成员" @click="removeMember(i)"><TrashIcon /></button>
         </div>
-        <button class="swipe-delete only-mobile" title="删除成员" @click="form.members.splice(i, 1)"><TrashIcon /></button>
+        <button class="swipe-delete only-mobile" title="删除成员" @click="removeMember(i)"><TrashIcon /></button>
       </div>
     </div>
     <div class="actions">

@@ -214,7 +214,10 @@ async function purgeCache(): Promise<void> {
 }
 
 function addSource(): void { form.sources.push({ url: '', target: 'mihomo' }); }
-function dropSource(index: number): void { form.sources.splice(index, 1); }
+async function dropSource(index: number): Promise<void> {
+  if (!await askConfirm(`删除第 ${index + 1} 个来源？`)) return;
+  form.sources.splice(index, 1);
+}
 function dropSourceAt(index: number): void {
   if (sourceDragIndex.value === null || sourceDragIndex.value === index) return;
   const [moved] = form.sources.splice(sourceDragIndex.value, 1);
