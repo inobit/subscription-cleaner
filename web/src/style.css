@@ -672,3 +672,52 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   .token-row > .swipe-delete { top: 10px; right: 10px; bottom: 10px; width: 46px; border-radius: 8px; }
   .token-row.open .token-card-body { margin-right: 64px; width: calc(100% - 64px); }
 }
+
+/* 三栏骨架：菜单固定 / 内容填充 / 拉取记录固定
+   窗口变窄时先收窄中间内容列，低于阈值（1280px）后整块隐藏右侧记录栏 */
+.read-log { display: none; }
+@media (min-width: 1280px) {
+  /* 取消内容列的上限，让中间真正填充菜单与记录栏之间的空间 */
+  .shell { max-width: none; }
+  .body-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) 250px;
+    column-gap: 20px; align-items: start;
+  }
+  .read-log {
+    display: flex; flex-direction: column; gap: 8px;
+    position: sticky; top: calc(var(--header-h) + 16px);
+    /* 与左侧 page-header 的 10px 内边距对齐，卡片顶边和第一行内容平齐 */
+    margin-top: 10px;
+    /* 固定展示最近 10 条，正常高度下不出滚动条；窗口很矮时才在卡片内部细滚动，
+       overscroll-behavior 阻止滚动链到页面 */
+    max-height: calc(100dvh - var(--header-h) - 32px); overflow-y: auto;
+    overscroll-behavior: contain; scrollbar-width: thin;
+    padding: 12px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; box-shadow: var(--card-shadow);
+  }
+  .read-log-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: sticky; top: 0; z-index: 1; background: var(--card);
+  }
+  .read-log-head h2 { margin: 0; font-size: 13px; }
+  /* 刷新时直接在图标上转圈，不显示文字 */
+  .read-log-head .icon-spin svg { animation: spin .9s linear infinite; }
+  .read-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .read-list li {
+    display: flex; flex-direction: column; gap: 3px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+  .read-list li:last-child { padding-bottom: 0; border-bottom: 0; }
+  .read-time { font-size: 12px; color: var(--muted); }
+  .read-name {
+    font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 6px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .read-name .badge { flex: 0 0 auto; font-size: 12px; padding: 1px 7px; }
+  .read-meta { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .read-log .empty { padding: 6px 0; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .read-log-head .icon-spin svg { animation: none; }
+}

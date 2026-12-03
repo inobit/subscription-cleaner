@@ -484,6 +484,15 @@ export function createAdminRouter(): Hono {
     return c.json({ provenance, cache });
   });
 
+  /** 最近的配置拉取记录（mihomo / loon / 订阅），供管理界面右侧卡片展示 */
+  admin.get('/reads', async (c) => {
+    const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
+    const limit = Math.min(50, Math.max(1, Number(c.req.query('limit') ?? 20) || 20));
+    const reads = await store.listConfigReads(limit);
+    await store.pruneConfigReads(200);
+    return c.json({ reads });
+  });
+
   /** 每个配置实际进入产出的数量（规则 / 策略组 / 规则集），供列表与概览展示 */
   admin.get('/profile-summaries', async (c) => {
     const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);

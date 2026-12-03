@@ -231,6 +231,32 @@ export class D1ConfigStore {
     return { added, updated, removed };
   }
 
+  /** 记录一次配置拉取（失败不影响下发，由调用方吞掉异常） */
+  async recordConfigRead(entry: { at: string; target: string; profile: string; ip: string; outcome: string }): Promise<void> {
+    await this.db
+      .prepare('INSERT INTO config_reads (at, target, profile, ip, outcome) VALUES (?, ?, ?, ?, ?)')
+      .bind(entry.at, entry.target, entry.profile, entry.ip, entry.outcome)
+      .run();
+  }
+
+  async listConfigReads(limit = 20): Promise<Array<{ at: string; target: string; profile: string; ip: string; outcome: string }>> {
+    const rows = await this.db
+      .prepare('SELECT at, target, profile, ip, outcome FROM config_reads ORDER BY id DESC LIMIT ?')
+      .bind(limit)
+      .all<{ at: string; target: string; profile: string; ip: string; outcome: string }>();
+    return rows.results;
+  }
+
+  /** 只保留最近 keep 条，避免拉取记录无限增长（每张大表以外只在管理端读取时调用） */
+  async pruneConfigReads(keep = 200): Promise<void> {
+    const row = await this.db.prepare('SELECT COUNT(*) AS total FROM config_reads').first<{ total: number }>();
+    if (!row || Number(row.total) <= keep + 100) return;
+    await this.db
+      .prepare('DELETE FROM config_reads WHERE id <= (SELECT MAX(id) FROM config_reads) - ?')
+      .bind(keep)
+      .run();
+  }
+
   async getSetting(key: string): Promise<string | null> {
     const row = await this.db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>();
     return row?.value ?? null;

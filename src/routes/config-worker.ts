@@ -8,6 +8,7 @@ import { validateProfileForTarget } from '../core/meta/profile-check.ts';
 import type { ProfileMeta, Target } from '../core/meta/types.ts';
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
+import { recordConfigRead } from '../services/read-log.ts';
 
 /** 双端整份配置出口（D1/D13）：元数据与节点都来自 D1。 */
 export function createConfigRouter(): Hono {
@@ -47,11 +48,13 @@ export function createConfigRouter(): Hono {
       if (lastGood) {
         c.header('X-Last-Good', 'true');
         c.header('Content-Type', 'text/yaml; charset=utf-8');
+        await recordConfigRead(store, c, { target: 'mihomo', profile: ctx.profile.name, outcome: 'last-good' });
         return c.body(lastGood);
       }
       return c.json({ error: '渲染自检失败，且没有 last-good', problems: report.problems }, 500);
     }
     await store.saveRelease('mihomo', ctx.profile.name, text);
+    await recordConfigRead(store, c, { target: 'mihomo', profile: ctx.profile.name });
     c.header('Content-Type', 'text/yaml; charset=utf-8');
     return c.body(text);
   });
@@ -68,11 +71,13 @@ export function createConfigRouter(): Hono {
       if (lastGood) {
         c.header('X-Last-Good', 'true');
         c.header('Content-Type', 'text/plain; charset=utf-8');
+        await recordConfigRead(store, c, { target: 'loon', profile: ctx.profile.name, outcome: 'last-good' });
         return c.body(lastGood);
       }
       return c.json({ error: '渲染自检失败，且没有 last-good', problems: errors }, 500);
     }
     await store.saveRelease('loon', ctx.profile.name, text);
+    await recordConfigRead(store, c, { target: 'loon', profile: ctx.profile.name });
     c.header('Content-Type', 'text/plain; charset=utf-8');
     return c.body(text);
   });

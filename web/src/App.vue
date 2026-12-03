@@ -19,6 +19,7 @@ import SheetDialog from './components/SheetDialog.vue';
 import LogoutIcon from './components/LogoutIcon.vue';
 import CopyButton from './components/CopyButton.vue';
 import LoadingBlock from './components/LoadingBlock.vue';
+import ReadLogPanel from './components/ReadLogPanel.vue';
 import SunIcon from './components/SunIcon.vue';
 import MoonIcon from './components/MoonIcon.vue';
 
@@ -262,49 +263,53 @@ function showPreview(payload: { text: string; title: string; filename: string })
       </aside>
     </nav>
 
-    <main>
-      <section v-if="tab === 'overview'">
-        <div class="card">
-          <h2>全局数量</h2>
-          <div class="stats">
-            <div class="stat"><span class="muted">策略组</span><strong>{{ meta.groups?.length ?? 0 }}</strong></div>
-            <div class="stat"><span class="muted">规则集</span><strong>{{ meta.rulesets?.length ?? 0 }}</strong></div>
-            <div class="stat"><span class="muted">标准规则</span><strong>{{ meta.rules?.length ?? 0 }}</strong></div>
-            <div class="stat"><span class="muted">配置数</span><strong>{{ meta.profiles?.length ?? 0 }}</strong></div>
-          </div>
-        </div>
-        <div class="grid">
-          <div v-for="p in meta.profiles ?? []" :key="p.name" class="card">
-            <h2>{{ p.name }}</h2>
-            <p class="muted">{{ summaries[p.name] ? `${summaries[p.name].target} · ${summaries[p.name].rules} 条规则 · ${summaries[p.name].groups} 个策略组 · ${summaries[p.name].rulesets} 个规则集` : profileSummary(p, meta) }}</p>
-            <div v-if="statusOf(impact, 'profile', p.name) && !statusOf(impact, 'profile', p.name)!.ok" class="badges">
-              <span class="badge impact" :title="statusOf(impact, 'profile', p.name)!.reasons.join('；')">待校验</span>
-            </div>
-            <div class="link-row">
-              <LinkTokenInput
-                :prefix="linkPrefix(p.target)"
-                :model-value="linkToken"
-                :aria-label="`${p.target} API token`"
-                @update:model-value="(v: string) => (linkToken = v)"
-              />
-              <CopyButton :text="configUrl(p.target)" :title="`复制 ${p.name} 的配置下载链接`" />
-            </div>
-            <div class="actions">
-              <button class="primary" :title="`编辑配置 ${p.name}`" @click="editProfile(p.name)">编辑</button>
-              <button :title="`预览 ${p.name} 的完整导出`" @click="previewProfile(p)">预览</button>
+    <div class="body-grid">
+      <main>
+        <section v-if="tab === 'overview'">
+          <div class="card">
+            <h2>全局数量</h2>
+            <div class="stats">
+              <div class="stat"><span class="muted">策略组</span><strong>{{ meta.groups?.length ?? 0 }}</strong></div>
+              <div class="stat"><span class="muted">规则集</span><strong>{{ meta.rulesets?.length ?? 0 }}</strong></div>
+              <div class="stat"><span class="muted">标准规则</span><strong>{{ meta.rules?.length ?? 0 }}</strong></div>
+              <div class="stat"><span class="muted">配置数</span><strong>{{ meta.profiles?.length ?? 0 }}</strong></div>
             </div>
           </div>
-          <p v-if="!(meta.profiles ?? []).length" class="empty">还没有配置，请在「配置」页新增。</p>
-        </div>
-      </section>
+          <div class="grid">
+            <div v-for="p in meta.profiles ?? []" :key="p.name" class="card">
+              <h2>{{ p.name }}</h2>
+              <p class="muted">{{ summaries[p.name] ? `${summaries[p.name].target} · ${summaries[p.name].rules} 条规则 · ${summaries[p.name].groups} 个策略组 · ${summaries[p.name].rulesets} 个规则集` : profileSummary(p, meta) }}</p>
+              <div v-if="statusOf(impact, 'profile', p.name) && !statusOf(impact, 'profile', p.name)!.ok" class="badges">
+                <span class="badge impact" :title="statusOf(impact, 'profile', p.name)!.reasons.join('；')">待校验</span>
+              </div>
+              <div class="link-row">
+                <LinkTokenInput
+                  :prefix="linkPrefix(p.target)"
+                  :model-value="linkToken"
+                  :aria-label="`${p.target} API token`"
+                  @update:model-value="(v: string) => (linkToken = v)"
+                />
+                <CopyButton :text="configUrl(p.target)" :title="`复制 ${p.name} 的配置下载链接`" />
+              </div>
+              <div class="actions">
+                <button class="primary" :title="`编辑配置 ${p.name}`" @click="editProfile(p.name)">编辑</button>
+                <button :title="`预览 ${p.name} 的完整导出`" @click="previewProfile(p)">预览</button>
+              </div>
+            </div>
+            <p v-if="!(meta.profiles ?? []).length" class="empty">还没有配置，请在「配置」页新增。</p>
+          </div>
+        </section>
 
-      <GroupsView v-else-if="tab === 'groups'" :meta="meta" :save="saveMeta" :impact="impact" />
-      <RulesetsView v-else-if="tab === 'rulesets'" :meta="meta" :save="saveMeta" :impact="impact" />
-      <RulesView v-else-if="tab === 'rules'" :meta="meta" :save="saveMeta" :impact="impact" />
-      <ProfilesView v-else-if="tab === 'profiles'" ref="profilesRef" :meta="meta" :save="saveMeta" :impact="impact" :token="readToken" :summaries="summaries" @preview="showPreview" />
-      <NodesView v-else-if="tab === 'proxies'" />
-      <SettingsView v-else-if="tab === 'settings'" />
-    </main>
+        <GroupsView v-else-if="tab === 'groups'" :meta="meta" :save="saveMeta" :impact="impact" />
+        <RulesetsView v-else-if="tab === 'rulesets'" :meta="meta" :save="saveMeta" :impact="impact" />
+        <RulesView v-else-if="tab === 'rules'" :meta="meta" :save="saveMeta" :impact="impact" />
+        <ProfilesView v-else-if="tab === 'profiles'" ref="profilesRef" :meta="meta" :save="saveMeta" :impact="impact" :token="readToken" :summaries="summaries" @preview="showPreview" />
+        <NodesView v-else-if="tab === 'proxies'" />
+        <SettingsView v-else-if="tab === 'settings'" />
+      </main>
+
+      <ReadLogPanel />
+    </div>
 
     <nav class="bottom-nav">
       <button v-for="key in primaryTabs" :key="key" :class="{ active: tab === key }" :title="tabs.find((t) => t.key === key)?.label" @click="go(key)">
