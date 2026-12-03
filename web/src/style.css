@@ -289,6 +289,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .node-rows { display: flex; flex-direction: column; gap: 6px; }
 .node-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
 .node-row.disabled { opacity: .55; }
+/* 只在能 hover 的设备上变色：触屏滑动也会触发 hover，窄屏与触屏统一退回卡片底色 */
+.node-row:hover { background: var(--btn-bg); }
+@media (hover: none), (max-width: 899px) {
+  .node-row:hover { background: var(--card); }
+}
 .node-body { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
