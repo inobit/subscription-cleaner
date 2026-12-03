@@ -1,6 +1,6 @@
 {
   "name": "subscription-cleaner",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "mihomo / Loon 配置管理与订阅生成服务",
   "keywords": [
     "clash",
