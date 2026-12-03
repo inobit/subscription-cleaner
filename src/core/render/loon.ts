@@ -3,7 +3,7 @@ import type { ExtraValue, RenderOptions, RenderReport } from '../meta/types.ts';
 import { expandGroups } from './groups.ts';
 import { ruleUrl } from './mihomo.ts';
 import { collectRuleDependencies, resolveRule } from './rules.ts';
-import { targetFeasible } from '../meta/rule-sources.ts';
+import { rankedSources, targetFeasible } from '../meta/rule-sources.ts';
 import { appendNodeExtra, configNodeExtra } from './extra.ts';
 import { chainFront, loonChainName, resolveChainIn } from './chain.ts';
 import { parseSections } from './sections.ts';
@@ -220,6 +220,16 @@ export function renderLoon(options: RenderOptions): LoonOutput {
   const rules: string[] = [];
   const remoteRules: string[] = [];
   const rulesetByName = new Map(allRulesets.map((r) => [r.slug, r]));
+  /**
+   * 远程规则的下发扩展名：.lsr 是 Loon 原生格式，登记了就直接下发，不必转成 .list；
+   * 有可转的文本源时仍用 .list（保留 no-resolve 变体、与既有输出一致）。
+   */
+  const remoteExt = (slug: string): 'list' | 'lsr' => {
+    const rs = rulesetByName.get(slug);
+    if (!rs) return 'list';
+    if (rankedSources(rs.sources, 'list').length) return 'list';
+    return rankedSources(rs.sources, 'lsr').length ? 'lsr' : 'list';
+  };
   for (const slug of deps.rulesets) {
     const rs = rulesetByName.get(slug);
     if (!rs) {
@@ -227,12 +237,12 @@ export function renderLoon(options: RenderOptions): LoonOutput {
       continue;
     }
     if (!targetFeasible(rs.sources, 'loon')) {
-      report.problems.push(`规则集 ${slug} 没有 Loon 可用源（mrs-only）`);
+      report.problems.push(`规则集 ${slug} 没有 Loon 可用源（需要可转的文本源或 .lsr 直供源）`);
     }
   }
   for (const entry of profile.rules) {
     if (entry.only && !entry.only.includes('loon')) continue;
-    const resolved = resolveRule(entry, metaForRules, 'loon', (slug, options) => ruleUrl(rulesBaseUrl, slug, 'list', token, options));
+    const resolved = resolveRule(entry, metaForRules, 'loon', (slug, options) => ruleUrl(rulesBaseUrl, slug, remoteExt(slug), token, options));
     if (resolved.problem) report.problems.push(resolved.problem);
     if (resolved.line) rules.push(mapPolicies(resolved.line));
     if (resolved.remote) remoteRules.push(resolved.remote.replace(/policy = ([^,]+)/, (_, p: string) => `policy = ${policyName(p.trim())}`));

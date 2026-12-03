@@ -12,7 +12,7 @@ const OWNED_KEYS = ['proxies', 'proxy-groups', 'rule-providers', 'rules'];
 export function ruleUrl(
   rulesBaseUrl: string,
   slug: string,
-  ext: 'yaml' | 'list' | 'qx' | 'mrs',
+  ext: 'yaml' | 'list' | 'qx' | 'lsr' | 'mrs',
   token?: string,
   options?: { noResolve?: boolean }
 ): string {
