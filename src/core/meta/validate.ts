@@ -4,6 +4,7 @@ import { expandFilter } from '../render/groups.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { finalRuleName } from './targets.ts';
+import { profileNameProblems } from './slug.ts';
 
 export interface ValidationResult {
   problems: string[];
@@ -22,7 +23,7 @@ function groupRefs(groups: Array<{ name: string; members: Array<Record<string, u
 
 /** D12：保存 / 预览 / 生成共用同一套判断，UI 不另写一套 */
 export function validateMeta(meta: Meta, nodes: ProxyNode[] = []): ValidationResult {
-  const problems: string[] = [];
+  const problems: string[] = [...profileNameProblems(meta.profiles)];
   const warnings: string[] = [];
   const rulesets = new Map(meta.rulesets.map((r) => [r.slug, r]));
   const standardRules = new Map((meta.rules ?? []).map((r) => [r.slug, r]));

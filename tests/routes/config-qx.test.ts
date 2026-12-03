@@ -51,8 +51,8 @@ const goodMeta: Meta = {
   rulesets: [],
   rules: [],
   profiles: [
-    { name: 'qx', target: 'qx', base: '[general]\nserver_check_url = http://x/204\n', groups: [{ group: 'PROXY' }], rules: [{ final: 'PROXY' }] },
-    // mihomo 的 base 里出现 [policy]，QX 视角下就是格式非法，用来触发自检失败
+    { name: 'qx-main', target: 'qx', base: '[general]\nserver_check_url = http://x/204\n', groups: [{ group: 'PROXY' }], rules: [{ final: 'PROXY' }] },
+    // base 里出现 [policy]，QX 视角下就是格式非法，用来触发自检失败
     { name: 'qx-bad', target: 'qx', base: '[policy]\nstatic=A, direct\n', groups: [], rules: [{ final: 'PROXY' }] },
   ],
 };
@@ -73,8 +73,8 @@ describe('QX 整份配置出口', () => {
   const app = new Hono();
   app.route('/', createConfigRouter());
 
-  it('/qx 与 /qx.conf 都能取到同一份配置，并保存 release、写请求记录', async () => {
-    for (const path of ['/qx?token=read-token', '/qx.conf?token=read-token']) {
+  it('/<配置名> 与 /<配置名>.conf 都能取到同一份配置，并保存 release、写请求记录', async () => {
+    for (const path of ['/qx-main?token=read-token', '/qx-main.conf?token=read-token']) {
       const db = new FakeD1();
       seed(db, goodMeta);
       const res = await app.request(path, {}, await envWith(db));
@@ -83,7 +83,7 @@ describe('QX 整份配置出口', () => {
       const text = await res.text();
       expect(text).toContain('[server_local]');
       expect(text.trimEnd().endsWith('final, PROXY')).toBe(true);
-      expect(db.releases.get('qx')).toBe(text);
+      expect(db.releases.get('qx:qx-main')).toBe(text);
       expect(db.reads).toEqual([{ target: 'qx', outcome: 'ok' }]);
     }
   });
@@ -91,8 +91,8 @@ describe('QX 整份配置出口', () => {
   it('渲染自检失败且有 last-good 时返回旧版本并标注', async () => {
     const db = new FakeD1();
     seed(db, { ...goodMeta, profiles: [goodMeta.profiles[1]] });
-    db.releases.set('qx', '; last good\n[filter_local]\nfinal, PROXY\n');
-    const res = await app.request('/qx?token=read-token', {}, await envWith(db));
+    db.releases.set('qx:qx-bad', '; last good\n[filter_local]\nfinal, PROXY\n');
+    const res = await app.request('/qx-bad?token=read-token', {}, await envWith(db));
     expect(res.status).toBe(200);
     expect(res.headers.get('x-last-good')).toBe('true');
     expect(await res.text()).toBe('; last good\n[filter_local]\nfinal, PROXY\n');
@@ -102,19 +102,41 @@ describe('QX 整份配置出口', () => {
   it('自检失败且没有 last-good 时返回 500 JSON', async () => {
     const db = new FakeD1();
     seed(db, { ...goodMeta, profiles: [goodMeta.profiles[1]] });
-    const res = await app.request('/qx?token=read-token', {}, await envWith(db));
+    const res = await app.request('/qx-bad?token=read-token', {}, await envWith(db));
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: string; problems: string[] };
     expect(body.problems).toContain('base 不得定义组装器拥有的段落: [policy]');
   });
 
-  it('没有 token 时 401，没有 qx 配置时 503', async () => {
+  it('没有 token 时 401，名称不存在时 404', async () => {
     const db = new FakeD1();
     seed(db, goodMeta);
-    expect((await app.request('/qx', {}, await envWith(db))).status).toBe(401);
+    expect((await app.request('/qx-main', {}, await envWith(db))).status).toBe(401);
+    expect((await app.request('/nope?token=read-token', {}, await envWith(db))).status).toBe(404);
+  });
 
-    const empty = new FakeD1();
-    seed(empty, { ...goodMeta, profiles: [] });
-    expect((await app.request('/qx?token=read-token', {}, await envWith(empty))).status).toBe(503);
+  it('配置名就叫 target 时 /qx 按名称命中该配置（不做 target 兜底）', async () => {
+    const db = new FakeD1();
+    seed(db, {
+      ...goodMeta,
+      profiles: [{ ...goodMeta.profiles[0], name: 'qx' }],
+    });
+    for (const path of ['/qx?token=read-token', '/qx.conf?token=read-token']) {
+      const res = await app.request(path, {}, await envWith(db));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('[server_local]');
+    }
+    expect(db.releases.get('qx:qx')).toBeDefined();
+  });
+
+  it('last-good 先按配置名查，再退回旧的按 target 记录', async () => {
+    const db = new FakeD1();
+    seed(db, { ...goodMeta, profiles: [goodMeta.profiles[1]] });
+    // 旧版本按 target 存的兜底记录
+    db.releases.set('qx', '; legacy last good\n');
+    const res = await app.request('/qx-bad?token=read-token', {}, await envWith(db));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-last-good')).toBe('true');
+    expect(await res.text()).toBe('; legacy last good\n');
   });
 });

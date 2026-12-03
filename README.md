@@ -72,7 +72,7 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 ### 配置
 
 - 规则是主体：配置只写规则行，规则决定自动拉入哪些规则集与策略组，节点全量内嵌。
-- 每个 target 一份配置；`MATCH`（mihomo）/ `FINAL`（Loon）/ `final`（Quantumult X）固定末尾，不可拖动删除。
+- 一份下载链接 = 一份配置（`/<配置名>`）；名称必须是 slug 形态（小写字母、数字、`-`、`_`、`.`）且全局唯一，因为它就是链接路径段；一个 target 可以有多份配置。`MATCH`（mihomo）/ `FINAL`（Loon）/ `final`（Quantumult X）固定末尾，不可拖动删除。
 - Quantumult X 的平台差异：本地规则（`[filter_local]`）永远优先于远程规则集（`[filter_remote]`），书写顺序与匹配顺序可能不一致，交错时会提示。
 - 编辑保存只做轻校验，完整校验在预览与导出时执行，失败时用 last-good 兜底。
 
@@ -83,9 +83,7 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health` | 健康检查 |
-| GET | `/mihomo?token=…` | mihomo 配置全文 |
-| GET | `/loon?token=…` | Loon 配置全文 |
-| GET | `/qx?token=…`、`/qx.conf?token=…` | Quantumult X 配置全文（`.conf` 便于客户端从 URL 导入） |
+| GET | `/<配置名>?token=…`、`/<配置名>.conf?token=…` | 该配置的全文（target 由配置决定；`.conf` 便于 QX 从 URL 导入） |
 | GET | `/subscription?token=…` | 节点 YAML（仅 proxies） |
 | GET | `/subscription/raw?token=…` | 第一个启用节点源的原始内容 |
 | GET | `/rules/<slug>.(yaml\|list\|qx\|mrs\|lsr)?token=…` | 规则集转换结果，`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过缓存读取 |

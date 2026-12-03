@@ -5,6 +5,7 @@ import { safeEqual } from '../middleware/auth-worker.ts';
 import { expandFilter } from '../core/render/groups.ts';
 import { validateProfileForTarget } from '../core/meta/profile-check.ts';
 import { affectedByChange, changedKeys, computeImpact, lightValidate } from '../core/meta/impact.ts';
+import { profileNameProblems } from '../core/meta/slug.ts';
 import { feasibilityMap, targetFeasible } from '../core/meta/rule-sources.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { collectRuleDependencies } from '../core/render/rules.ts';
@@ -121,6 +122,11 @@ export function createAdminRouter(): Hono {
     const meta = await c.req.json() as Meta;
     if (!Array.isArray(meta.groups) || !Array.isArray(meta.rulesets) || !Array.isArray(meta.profiles) || !Array.isArray(meta.rules ?? [])) {
       return c.json({ error: 'meta 结构非法' }, 400);
+    }
+    // 配置名是下载链接的路径段：slug 规范 + 全局唯一，整集合校验（重命名同样拦）
+    const nameProblems = profileNameProblems(meta.profiles);
+    if (nameProblems.length > 0) {
+      return c.json({ error: '配置名不合法，未写入', problems: nameProblems }, 400);
     }
     const store = new D1ConfigStore(env.CONFIG_DB);
     const before = await loadMeta(store);

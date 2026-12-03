@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { slugProblem } from '../../src/core/meta/slug.ts';
+import { profileNameProblem, profileNameProblems, slugProblem } from '../../src/core/meta/slug.ts';
 import { computeImpact } from '../../src/core/meta/impact.ts';
 import { lightValidate } from '../../src/core/meta/impact.ts';
 import type { Meta } from '../../src/core/meta/types.ts';
@@ -46,5 +46,30 @@ describe('slug 写法校验', () => {
     } as unknown as Meta;
     const problems = lightValidate(meta, ['ruleset:addd/asdf']);
     expect(problems.some((p) => p.includes('slug 只能'))).toBe(true);
+  });
+});
+
+describe('配置名规范', () => {
+  it('slug 形态且不撞固定路由的名字通过', () => {
+    for (const name of ['qx-home', 'loon.main', 'mihomo_x', 'a1']) {
+      expect(profileNameProblem(name), name).toBeNull();
+    }
+  });
+
+  it('大写/空格/中文/路由保留字/.conf 后缀都拒绝', () => {
+    for (const name of ['QX', 'qx home', '主配置', 'admin', 'api', 'rules', 'subscription', 'home.conf']) {
+      expect(profileNameProblem(name), name).not.toBeNull();
+    }
+  });
+
+  it('配置名可以直接用 target 名', () => {
+    for (const name of ['mihomo', 'loon', 'qx']) {
+      expect(profileNameProblem(name), name).toBeNull();
+    }
+  });
+
+  it('集合校验拦重复名', () => {
+    expect(profileNameProblems([{ name: 'a' }, { name: 'a' }]).join(' ')).toContain('重复');
+    expect(profileNameProblems([{ name: 'a' }, { name: 'b' }])).toEqual([]);
   });
 });

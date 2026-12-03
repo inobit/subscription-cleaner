@@ -30,6 +30,26 @@ describe('validateMeta 硬错误', () => {
     expect(result.warnings.some((w) => w.includes('geo'))).toBe(true);
   });
 
+  it('配置名不合规或重名是硬错误（名称即下载链接路径段）', () => {
+    const dup: Meta = {
+      ...base,
+      profiles: [base.profiles[0], { ...base.profiles[0] }],
+    };
+    expect(validateMeta(dup).problems.join(' ')).toContain('重复');
+
+    const bad: Meta = {
+      ...base,
+      profiles: [{ ...base.profiles[0], name: '主配置' }],
+    };
+    expect(validateMeta(bad).problems.join(' ')).toContain('配置名');
+
+    const reserved: Meta = {
+      ...base,
+      profiles: [{ ...base.profiles[0], name: 'admin' }],
+    };
+    expect(validateMeta(reserved).problems.join(' ')).toContain('冲突');
+  });
+
   it('mrs-only 规则集未被引用时只是警告', () => {
     const meta: Meta = {
       ...base,
