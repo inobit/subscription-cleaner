@@ -333,6 +333,18 @@ describe('QX base 与配置级策略组', () => {
     expect(text.startsWith('#! QX 头注释\n; 第二行\n\n[general]\n')).toBe(true);
   });
 
+  it('only 排除 qx 的规则不能静默消失，要给 warning', () => {
+    const { text, report } = render([ss], profile({
+      rules: [
+        { type: 'geoip', value: 'CN', policy: 'DIRECT', only: ['mihomo', 'loon'] },
+        { final: 'PROXY' },
+      ],
+    }));
+    expect(text).not.toContain('geoip,');
+    expect(report.problems).toEqual([]);
+    expect(report.warnings.join(' ')).toContain('只对 mihomo、loon 生效');
+  });
+
   it('base 含 [server_remote] 时该段内容不输出，只留空段与提示', () => {
     const baseRemote = `${base}\n[server_remote]\nhttps://example.com/remote.list, tag=r, force-policy=proxy, enabled=true\n`;
     const { text, report } = render([ss], profile({ base: baseRemote }));

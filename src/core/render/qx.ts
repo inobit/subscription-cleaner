@@ -343,7 +343,11 @@ export function renderQuantumultX(options: RenderOptions): QuantumultXOutput {
   let sawRemote = false;
   let warnedInterleave = false;
   for (const entry of profile.rules) {
-    if (entry.only && !entry.only.includes('qx')) continue;
+    // only 是「只对哪些端生效」：被排除的规则不能静默消失，否则用户会以为规则没生效
+    if (entry.only && !entry.only.includes('qx')) {
+      report.warnings.push(`第 ${profile.rules.indexOf(entry) + 1} 条规则只对 ${entry.only.join('、')} 生效，QuantumultX 已跳过`);
+      continue;
+    }
     const resolved = resolveRule(entry, metaForRules, 'qx', (slug, options) => ruleUrl(rulesBaseUrl, slug, 'qx', token, options));
     if (resolved.problem) report.problems.push(resolved.problem);
     if (resolved.remote) {

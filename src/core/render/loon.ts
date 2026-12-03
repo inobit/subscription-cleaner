@@ -241,7 +241,10 @@ export function renderLoon(options: RenderOptions): LoonOutput {
     }
   }
   for (const entry of profile.rules) {
-    if (entry.only && !entry.only.includes('loon')) continue;
+    if (entry.only && !entry.only.includes('loon')) {
+      report.warnings.push(`第 ${profile.rules.indexOf(entry) + 1} 条规则只对 ${entry.only.join('、')} 生效，Loon 已跳过`);
+      continue;
+    }
     const resolved = resolveRule(entry, metaForRules, 'loon', (slug, options) => ruleUrl(rulesBaseUrl, slug, remoteExt(slug), token, options));
     if (resolved.problem) report.problems.push(resolved.problem);
     if (resolved.line) rules.push(mapPolicies(resolved.line));

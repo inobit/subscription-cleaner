@@ -70,7 +70,10 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
 
   const rules: string[] = [];
   for (const entry of profile.rules) {
-    if (entry.only && !entry.only.includes('mihomo')) continue;
+    if (entry.only && !entry.only.includes('mihomo')) {
+      report.warnings.push(`第 ${profile.rules.indexOf(entry) + 1} 条规则只对 ${entry.only.join('、')} 生效，mihomo 已跳过`);
+      continue;
+    }
     const resolved = resolveRule(entry, metaForRules, 'mihomo', (slug) => ruleUrl(rulesBaseUrl, slug, 'yaml', token));
     if (resolved.problem) report.problems.push(resolved.problem);
     if (resolved.line) rules.push(resolved.line);
