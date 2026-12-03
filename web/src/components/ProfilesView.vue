@@ -2,9 +2,10 @@
 import { computed, onMounted, ref } from 'vue';
 import ProfileEditor from './ProfileEditor.vue';
 import PencilIcon from './PencilIcon.vue';
+import DuplicateIcon from './DuplicateIcon.vue';
 import ChevronUpIcon from './ChevronUpIcon.vue';
 import { api } from '../api';
-import { toast } from '../notify';
+import { askConfirm, toast } from '../notify';
 import { statusOf, type ImpactMap } from '../impact';
 import { profileSummary } from '../summary';
 
@@ -49,6 +50,26 @@ function openProfile(name: string): void {
 defineExpose({ openProfile });
 
 function toggle(name: string): void { expanded.value = expanded.value === name ? null : name; }
+
+/**
+ * 一键复刻配置：整份复制（规则 / 策略组 / base / extra 原样），
+ * 名称在原名后加 -copy 后缀并保证唯一；副本追加在末尾，不影响当前正在服务的那份
+ */
+async function duplicate(profile: any): Promise<void> {
+  const base = String(profile.name);
+  const taken = new Set((props.meta.profiles ?? []).map((p: any) => String(p.name)));
+  let name = `${base}-copy`;
+  let seq = 2;
+  while (taken.has(name)) name = `${base}-copy${seq++}`;
+  if (!await askConfirm(`复刻配置「${base}」？将新建一份 ${name}，规则与策略组全部复制。`)) return;
+  const next = JSON.parse(JSON.stringify(props.meta));
+  next.profiles = [...(next.profiles ?? []), { ...JSON.parse(JSON.stringify(profile)), name }];
+  try {
+    await props.save(next);
+    toast.info(`已复刻配置 ${name}`);
+    expanded.value = name;
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
 function create(): void { expanded.value = '__new__'; }
 function close(): void { expanded.value = null; }
 function saved(): void { expanded.value = null; }
@@ -84,6 +105,7 @@ onMounted(async () => {
           <div class="badges"><span v-for="(b, bi) in item.badges" :key="bi" :class="typeof b === 'string' ? 'badge' : `badge ${b.className ?? ''}`" :title="typeof b === 'string' ? undefined : b.title">{{ typeof b === 'string' ? b : b.text }}</span></div>
         </div>
         <div class="inline-actions">
+          <button class="mini-btn" :title="`复刻配置 ${item.title}`" aria-label="复刻配置" @click="duplicate(item.profile)"><DuplicateIcon /></button>
           <button
             class="mini-btn" :title="expanded === item.key ? `收起 ${item.title}` : `编辑配置 ${item.title}`"
             :aria-label="expanded === item.key ? '收起' : '编辑'" @click="toggle(item.key)"
