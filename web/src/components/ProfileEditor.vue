@@ -15,6 +15,7 @@ import { withStaleOption, type SelectOption } from '../reference-options';
 import { builtinTargets, finalRuleName, groupTargets, isBuiltin, standardRuleTargets } from '../targets';
 import { rulesetFeasible, type RuleTarget } from '../rule-sources';
 import { askConfirm, toast } from '../notify';
+import { profileNameProblem } from '../slug';
 import { hasIssue, statusOf, uniqueReasons, type ImpactMap } from '../impact';
 import { moveInArray } from '../list-order';
 
@@ -98,7 +99,10 @@ const PREVIEW_FILENAME: Record<RuleTarget, string> = {
 };
 const TOKEN_PLACEHOLDER = '<your api token>';
 /** 链接前缀固定（不可编辑），只有 token 部分允许用户改 */
-const linkPrefix = computed(() => `${location.origin}/${form.value.target}?token=`);
+/** 名称即下载链接路径段：slug 规范 + 保留字 + 全局唯一（唯一性由保存接口校验） */
+const nameProblem = computed(() => profileNameProblem(form.value.name));
+/** 链接按配置名寻址；名称为空时给个占位，避免拼出 /undefined */
+const linkPrefix = computed(() => `${location.origin}/${form.value.name || '<配置名>'}?token=`);
 const downloadUrl = computed(() => `${linkPrefix.value}${currentLinkToken()}`);
 const normalRows = computed(() => form.value.rules.map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== 'final'));
 const finalRow = computed(() => form.value.rules.find((r: any) => r.kind === 'final'));
@@ -495,9 +499,14 @@ async function requestClose(): Promise<void> {
       <!-- 第一部分：配置名称 + 目标 -->
       <section>
         <div class="two">
-          <label>配置名称<input v-model="form.name" /></label>
+          <label>
+            配置名称
+            <input v-model="form.name" class="mono" :class="{ 'bad-field': !!nameProblem }" placeholder="qx-home" />
+          </label>
           <label>目标<select v-model="form.target"><option>mihomo</option><option>loon</option><option>qx</option></select></label>
         </div>
+        <p v-if="nameProblem" class="note bad-field-text">{{ nameProblem }}</p>
+        <p v-else class="note">名称即下载链接路径（<code>/{{ form.name }}</code>），只能用小写字母、数字、-、_、.，且全局唯一。</p>
         <div class="link-row">
           <LinkTokenInput :prefix="linkPrefix" :model-value="linkToken" aria-label="API token" @update:model-value="(v: string) => (linkToken = v)" />
           <CopyButton :text="downloadUrl" title="复制配置下载链接" />

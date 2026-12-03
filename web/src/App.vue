@@ -168,11 +168,12 @@ function onPopState(): void { tab.value = tabFromLocation(); }
 onMounted(() => window.addEventListener('popstate', onPopState));
 onUnmounted(() => window.removeEventListener('popstate', onPopState));
 
-function linkPrefix(target: string): string {
-  return `${location.origin}/${target}?token=`;
+/** 下载链接按配置名寻址（一个 target 可以有多份配置，旧版按 target 的路径仍兼容） */
+function linkPrefix(profile: { name: string }): string {
+  return `${location.origin}/${profile.name}?token=`;
 }
-function configUrl(target: string): string {
-  return `${linkPrefix(target)}${currentLinkToken()}`;
+function configUrl(profile: { name: string }): string {
+  return `${linkPrefix(profile)}${currentLinkToken()}`;
 }
 
 async function editProfile(name: string): Promise<void> {
@@ -295,12 +296,12 @@ function showPreview(payload: { text: string; title: string; filename: string; p
               </div>
               <div class="link-row">
                 <LinkTokenInput
-                  :prefix="linkPrefix(p.target)"
+                  :prefix="linkPrefix(p)"
                   :model-value="linkToken"
-                  :aria-label="`${p.target} API token`"
+                  :aria-label="`${p.name} API token`"
                   @update:model-value="(v: string) => (linkToken = v)"
                 />
-                <CopyButton :text="configUrl(p.target)" :title="`复制 ${p.name} 的配置下载链接`" />
+                <CopyButton :text="configUrl(p)" :title="`复制 ${p.name} 的配置下载链接`" />
               </div>
               <div class="actions">
                 <button class="primary" :title="`编辑配置 ${p.name}`" @click="editProfile(p.name)">编辑</button>
