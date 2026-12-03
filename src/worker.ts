@@ -4,6 +4,7 @@ import { createConfigRouter } from './routes/config-worker.ts';
 import { createAdminRouter } from './routes/admin-worker.ts';
 import { createRulesRouter } from './routes/rules-worker.ts';
 import type { WorkerEnv } from './config-worker';
+import pkg from '../package.json';
 
 const app = new Hono();
 
@@ -32,7 +33,8 @@ app.get('/health', (c) => {
   return c.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    version: 'worker-1.0.0',
+    // 版本号以 package.json 为唯一来源，避免 /health 与发布版本漂移
+    version: pkg.version,
   });
 });
 
