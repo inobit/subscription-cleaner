@@ -61,7 +61,7 @@ onUnmounted(() => window.removeEventListener('focus', onFocus));
           <span
             v-if="entry.outcome !== 'ok'" class="badge warn"
             title="自检未通过，返回的是上一次成功渲染的旧快照"
-          >兜底</span>
+          >fallback</span>
         </span>
         <span class="read-meta mono">{{ entry.target }} · {{ entry.ip || '未知 IP' }}</span>
       </li>
