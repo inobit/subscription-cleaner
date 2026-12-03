@@ -1,6 +1,6 @@
-# mihomo / Loon 配置管理与订阅生成服务
+# mihomo / Loon / Quantumult X 配置管理与订阅生成服务
 
-基于 Hono + TypeScript + Vue 的 Cloudflare Worker：用一套元数据（策略组、规则集、标准规则、配置）同时渲染出 **mihomo** 与 **Loon** 两份自包含配置，节点内嵌、规则集按需惰性转换。
+基于 Hono + TypeScript + Vue 的 Cloudflare Worker：用一套元数据（策略组、规则集、标准规则、配置）同时渲染出 **mihomo**、**Loon** 与 **qx（Quantumult X）** 三份自包含配置，节点内嵌、规则集按需惰性转换。
 
 ## 架构
 
@@ -12,7 +12,7 @@
 ```
 节点源 ──同步──┐
                ├─→ nodes 表 ──┐
-手动节点 ──────┘              ├─→ 渲染器 ─→ /mihomo、/loon、预览
+手动节点 ──────┘              ├─→ 渲染器 ─→ /mihomo、/loon、/qx、预览
 元数据（D1）──────────────────┘
 规则集源 ──惰性转换──→ /rules/<slug>.<ext>（KV 缓存 + 取源记录）
 ```
@@ -22,9 +22,10 @@
 - 节点统一管理：手动节点与节点源节点同构，支持编辑、启停、删除、连通性测速（结果落库）
 - 节点源自动识别内容格式（Clash YAML / 逐行分享链接 / base64），无需指定协议
 - 分享链接与表单互为逆运算：`vless` / `hysteria2` / `trojan` / `ss`，表单未覆盖的字段原样保留
-- 规则集惰性服务：`/rules/<slug>.(yaml|list|mrs|lsr)`，按目标能力自动转换（行级互转、mrs 二进制直供），缓存键含源指纹，改源即失效
-- 双端渲染：同一份配置按 target 输出 mihomo YAML 与 Loon conf，规则类型自动映射（`MATCH` / `FINAL` 固定末尾）
-- no-resolve：配置规则行与标准规则均可开关；Loon 侧通过 `?nr=1` 下发内容变体实现
+- 规则集惰性服务：`/rules/<slug>.(yaml|list|qx|mrs|lsr)`，按目标能力自动转换（行级互转、mrs 二进制直供），缓存键含源指纹，改源即失效
+- 三端渲染：同一份配置按 target 输出 mihomo YAML、Loon conf 与 Quantumult X conf，规则类型与策略名自动映射（`MATCH` / `FINAL` / `final` 固定末尾）
+- no-resolve：配置规则行与标准规则均可开关；Loon / QX 侧通过 `?nr=1` 下发内容变体实现
+- Quantumult X：节点内嵌 `[server_local]`、策略组展开到 `[policy]`、规则集走 `[filter_remote]`；QX 不支持的节点（如 hysteria2）以注释行原样保留并提示，不影响整份配置加载
 - 管理界面：Vue 单页，移动端优先，全中文；主题浅色/深色
 
 ## 快速开始
@@ -64,14 +65,15 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 ### 规则集
 
 - 规则集由全局库统一管理（配置不再有私有规则集）。
-- 每个规则集按 target 打 tag（`mihomo` / `loon`），保存时校验目标可用性。
+- 每个规则集按 target 打 tag（`mihomo` / `loon` / `qx`），保存时校验目标可用性；含文本源即可供 QX，`mrs` 只供 mihomo、`lsr` 只供 Loon。
 - 实际转换只发生在请求 `/rules/<slug>.<ext>` 时，结果写 KV 缓存并在卡片上记录取源信息（时间、源 URL、源格式、转换方式、保留/丢弃计数）。
-- 缓存按「规则集 × 下发格式 × 源指纹」分别存放（`yaml`、`list`、Loon 的 `list:nr`、`mrs`、`lsr`），列表徽章显示实际已缓存了哪些格式；缓存时长按规则集配置（1 / 6 / 24 小时，默认 24 小时），上游内容变化不会自动失效，可用抽屉里的「清除缓存」或 `?refresh=1` 强制刷新。
+- 缓存按「规则集 × 下发格式 × 源指纹」分别存放（`yaml`、`list`、Loon 的 `list:nr`、`qx`、`qx:nr`、`mrs`、`lsr`），列表徽章显示实际已缓存了哪些格式；缓存时长按规则集配置（1 / 6 / 24 小时，默认 24 小时），上游内容变化不会自动失效，可用抽屉里的「清除缓存」或 `?refresh=1` 强制刷新。
 
 ### 配置
 
 - 规则是主体：配置只写规则行，规则决定自动拉入哪些规则集与策略组，节点全量内嵌。
-- 每个 target 一份配置；`MATCH`（mihomo）/ `FINAL`（Loon）固定末尾，不可拖动删除。
+- 每个 target 一份配置；`MATCH`（mihomo）/ `FINAL`（Loon）/ `final`（Quantumult X）固定末尾，不可拖动删除。
+- Quantumult X 的平台差异：本地规则（`[filter_local]`）永远优先于远程规则集（`[filter_remote]`），书写顺序与匹配顺序可能不一致，交错时会提示。
 - 编辑保存只做轻校验，完整校验在预览与导出时执行，失败时用 last-good 兜底。
 
 ## API
@@ -83,9 +85,10 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 | GET | `/health` | 健康检查 |
 | GET | `/mihomo?token=…` | mihomo 配置全文 |
 | GET | `/loon?token=…` | Loon 配置全文 |
+| GET | `/qx?token=…`、`/qx.conf?token=…` | Quantumult X 配置全文（`.conf` 便于客户端从 URL 导入） |
 | GET | `/subscription?token=…` | 节点 YAML（仅 proxies） |
 | GET | `/subscription/raw?token=…` | 第一个启用节点源的原始内容 |
-| GET | `/rules/<slug>.(yaml\|list\|mrs\|lsr)?token=…` | 规则集转换结果，`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过缓存读取 |
+| GET | `/rules/<slug>.(yaml\|list\|qx\|mrs\|lsr)?token=…` | 规则集转换结果，`?nr=1` 为 no-resolve 变体，`?refresh=1` 跳过缓存读取 |
 | GET | `/api/meta` 等 | 管理 API，Cookie 会话 + CSRF 或 API token |
 
 管理 API 覆盖：`/api/meta`、`/api/impact`、`/api/sources`、`/api/nodes`、`/api/nodes/sync`、`/api/nodes/:id/test`、`/api/tokens`、`/api/rulesets/provenance`、`/api/preview`、`/api/latency`。
@@ -114,7 +117,7 @@ pnpm deploy   # = build:ui + db:migrate + wrangler deploy
 │   ├── config-worker.ts       # 环境与绑定类型
 │   ├── core/
 │   │   ├── parser/            # 订阅与分享链接解析（auto 自动识别、vless、hysteria2、trojan、ss、clash）
-│   │   ├── render/            # mihomo / loon 发射器、规则转换、分享链接发射
+│   │   ├── render/            # mihomo / loon / qx 发射器、规则转换、分享链接发射
 │   │   └── meta/              # 元数据类型、target 能力、校验、影响面
 │   ├── routes/                # admin-worker、config-worker、rules-worker、subscription-worker
 │   ├── services/              # 聚合、节点同步、日志

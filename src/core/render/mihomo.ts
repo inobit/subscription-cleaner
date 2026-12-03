@@ -12,7 +12,7 @@ const OWNED_KEYS = ['proxies', 'proxy-groups', 'rule-providers', 'rules'];
 export function ruleUrl(
   rulesBaseUrl: string,
   slug: string,
-  ext: 'yaml' | 'list' | 'mrs',
+  ext: 'yaml' | 'list' | 'qx' | 'mrs',
   token?: string,
   options?: { noResolve?: boolean }
 ): string {
@@ -21,8 +21,8 @@ export function ruleUrl(
   const value = token === '<your api token>' ? token : encodeURIComponent(token ?? '');
   const params: string[] = [];
   if (token) params.push(`token=${value}`);
-  // Loon 的 [Remote Rule] 行不能带 no-resolve，只能让下发内容变成 no-resolve 变体
-  if (options?.noResolve && ext === 'list') params.push('nr=1');
+  // Loon / QX 的远程绑定行不能带 no-resolve，只能让下发内容变成 no-resolve 变体
+  if (options?.noResolve && (ext === 'list' || ext === 'qx')) params.push('nr=1');
   const query = params.length ? `?${params.join('&')}` : '';
   return `${base}/rules/${encodeURIComponent(slug)}.${ext}${query}`;
 }
@@ -129,6 +129,6 @@ export function renderMihomo(options: RenderOptions): MihomoOutput {
   return { text: baseText ? `${baseText}\n${generated}` : generated, report };
 }
 
-export function isProfileFor(profile: ProfileMeta, target: 'mihomo' | 'loon'): boolean {
+export function isProfileFor(profile: ProfileMeta, target: ProfileMeta['target']): boolean {
   return profile.target === target;
 }

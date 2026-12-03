@@ -2,7 +2,8 @@ import type { ProxyNode } from '../types.ts';
 import type { GroupMeta, Member, RenderReport, SelectedGroup, Target } from '../meta/types.ts';
 import { normalizeExtra } from './extra.ts';
 
-const BUILTIN: Record<Target, Record<string, string>> = {
+/** 内置策略在各端的写法；键里没有的一律视为不支持 */
+export const BUILTIN: Record<Target, Record<string, string>> = {
   mihomo: {
     DIRECT: 'DIRECT',
     REJECT: 'REJECT',
@@ -17,6 +18,11 @@ const BUILTIN: Record<Target, Record<string, string>> = {
     'REJECT-DICT': 'REJECT-DICT',
     'REJECT-DROP': 'REJECT-DROP',
     'REJECT-ARRAY': 'REJECT-ARRAY',
+  },
+  // QX 的内置策略规范全小写；REJECT-* 变体在 QX 只是 rewrite 动作，不是分流策略
+  qx: {
+    DIRECT: 'direct',
+    REJECT: 'reject',
   },
 };
 

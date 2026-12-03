@@ -17,7 +17,7 @@ database_id = "5166b75b-29f6-4d27-9a50-6c3102fdf90d"
 directory = "./dist/client"
 binding = "ASSETS"
 # 不做 SPA 全局回退：未知路径由 Worker 的 notFound 返回 JSON 404
-run_worker_first = ["/admin", "/admin/*", "/api/*", "/rules/*", "/mihomo", "/loon", "/subscription/*", "/health"]
+run_worker_first = ["/admin", "/admin/*", "/api/*", "/rules/*", "/mihomo", "/loon", "/qx", "/qx.conf", "/subscription/*", "/health"]
 
 [vars]
 LOG_LEVEL = "info"

@@ -4,8 +4,9 @@ import { expandGroups } from './groups.ts';
 import { ruleUrl } from './mihomo.ts';
 import { collectRuleDependencies, resolveRule } from './rules.ts';
 import { targetFeasible } from '../meta/rule-sources.ts';
-import { appendLoonExtra, configNodeExtra } from './extra.ts';
+import { appendNodeExtra, configNodeExtra } from './extra.ts';
 import { chainFront, loonChainName, resolveChainIn } from './chain.ts';
+import { parseSections } from './sections.ts';
 
 const OWNED_SECTIONS = ['Proxy', 'Remote Proxy', 'Proxy Chain', 'Proxy Group', 'Rule', 'Remote Rule'];
 
@@ -22,7 +23,7 @@ export function emitLoonProxy(node: ProxyNode, extra: Record<string, ExtraValue>
   const port = Number(node.port);
   if (!server || !Number.isInteger(port)) throw new Error(`节点 ${name} 缺少 server/port`);
   const finish = (parts: string[]): string => {
-    appendLoonExtra(parts, extra);
+    appendNodeExtra(parts, extra);
     return `${name} = ${parts.join(',')}`;
   };
 
@@ -77,30 +78,6 @@ export function emitLoonProxy(node: ProxyNode, extra: Record<string, ExtraValue>
   }
 
   throw new Error(`Loon 发射器不支持协议: ${name} (${String(node.type)})`);
-}
-
-interface Sections {
-  order: string[];
-  body: Map<string, string[]>;
-}
-
-function parseSections(text: string): Sections {
-  const order: string[] = [];
-  const body = new Map<string, string[]>();
-  let current = '';
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^\[([^\]]+)\]\s*$/.exec(line);
-    if (match) {
-      current = match[1];
-      if (!body.has(current)) {
-        body.set(current, []);
-        order.push(current);
-      }
-      continue;
-    }
-    if (current) body.get(current)!.push(line);
-  }
-  return { order, body };
 }
 
 export interface LoonOutput {

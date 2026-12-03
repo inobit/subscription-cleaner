@@ -1,4 +1,5 @@
 import type { Meta } from './types.ts';
+import { TARGETS } from './types.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { baseRuleSetRefs } from './base-refs.ts';
@@ -139,8 +140,8 @@ function ownProblems(meta: Meta): ImpactMap {
     if (problem) put('ruleset', rs.slug, problem, 'slug');
     if (rs.slug) seenSlugs.set(rs.slug, (seenSlugs.get(rs.slug) ?? 0) + 1);
     if (!rs.sources.length) put('ruleset', rs.slug, '没有可用源', 'sources');
-    else if (!targetFeasible(rs.sources, 'mihomo') && !targetFeasible(rs.sources, 'loon')) {
-      put('ruleset', rs.slug, '两端都没有可用源', 'sources');
+    else if (!TARGETS.some((t) => targetFeasible(rs.sources, t))) {
+      put('ruleset', rs.slug, '三端都没有可用源', 'sources');
     }
     result[entityKey('ruleset', rs.slug)] ??= { ok: true, reasons: [], issues: [] };
   }
@@ -155,7 +156,7 @@ function ownProblems(meta: Meta): ImpactMap {
     if (problem) put('rule', rule.slug, problem, 'slug');
     if (rule.slug) seenRuleSlugs.set(rule.slug, (seenRuleSlugs.get(rule.slug) ?? 0) + 1);
     if (!rule.slug || !rule.value) put('rule', rule.slug, 'slug 和值不能为空', rule.slug ? 'value' : 'slug');
-    if (!canUseType(rule.type, 'mihomo', true) && !canUseType(rule.type, 'loon', true)) {
+    if (!TARGETS.some((t) => canUseType(rule.type, t, true))) {
       put('rule', rule.slug, `类型 ${rule.type} 不被支持`, 'type');
     }
     if (standardRuleTargets(rule, meta).length === 0) {

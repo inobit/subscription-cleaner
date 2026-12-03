@@ -33,10 +33,13 @@ export function normalizeExtra(extra: Record<string, ExtraValue> | undefined): R
   return result;
 }
 
-/** 配置级节点默认参数；Loon 没配置时使用 [Remote Proxy] 的默认集合 */
+/** 配置级节点默认参数；Loon 没配时用 [Remote Proxy] 的默认集合，QX 没有默认值 */
 export function configNodeExtra(profile: ProfileMeta, target: Target): Record<string, ExtraValue> {
   if (target === 'loon') {
     return normalizeExtra(profile.extra?.loon ?? DEFAULT_LOON_NODE_EXTRA);
+  }
+  if (target === 'qx') {
+    return normalizeExtra(profile.extra?.qx);
   }
   return normalizeExtra(profile.extra?.mihomo);
 }
@@ -57,8 +60,8 @@ function hasParam(parts: string[], key: string): boolean {
   return parts.some((part) => part === key || part.startsWith(prefix) || part.includes(`,${prefix}`));
 }
 
-/** Loon：节点行已解析出的参数优先，extra 只补未出现的参数 */
-export function appendLoonExtra(parts: string[], extra: Record<string, ExtraValue>): void {
+/** 节点行已解析出的参数优先（Loon / QX 都是 k=v 行），extra 只补未出现的参数 */
+export function appendNodeExtra(parts: string[], extra: Record<string, ExtraValue>): void {
   for (const [key, value] of Object.entries(extra)) {
     if (hasParam(parts, key)) continue;
     parts.push(`${key}=${String(value)}`);

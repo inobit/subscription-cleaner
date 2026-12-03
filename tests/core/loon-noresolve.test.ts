@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderLoon } from '../../src/core/render/loon.ts';
 import { validateProfileForTarget } from '../../src/core/meta/profile-check.ts';
-import { loonTagConflicts } from '../../src/core/meta/rule-tags.ts';
+import { remoteTagConflicts } from '../../src/core/meta/rule-tags.ts';
 import type { Meta, ProfileMeta } from '../../src/core/meta/types.ts';
 
 const meta: Meta = {
@@ -54,7 +54,7 @@ describe('Loon 规则集名称即 tag', () => {
       { ruleset: 'ads', policy: 'REJECT', noResolve: true, name: 'same' },
       { final: 'PROXY' },
     ]);
-    expect(loonTagConflicts(meta, profile)).toHaveLength(1);
+    expect(remoteTagConflicts(meta, profile)).toHaveLength(1);
     expect(validateProfileForTarget(meta, profile).issues.some((i) => i.reason.includes('远程规则名'))).toBe(true);
   });
 
@@ -64,7 +64,7 @@ describe('Loon 规则集名称即 tag', () => {
       { ruleset: 'ads', policy: 'REJECT', noResolve: true, name: 'b' },
       { final: 'PROXY' },
     ]);
-    expect(loonTagConflicts(meta, profile)).toHaveLength(0);
+    expect(remoteTagConflicts(meta, profile)).toHaveLength(0);
     expect(validateProfileForTarget(meta, profile).issues.filter((i) => i.reason.startsWith('远程规则 tag'))).toEqual([]);
   });
 

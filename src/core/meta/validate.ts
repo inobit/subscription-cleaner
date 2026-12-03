@@ -3,6 +3,7 @@ import type { ProxyNode } from '../types.ts';
 import { expandFilter } from '../render/groups.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
+import { finalRuleName } from './targets.ts';
 
 export interface ValidationResult {
   problems: string[];
@@ -47,7 +48,7 @@ export function validateMeta(meta: Meta, nodes: ProxyNode[] = []): ValidationRes
       (!r.only || r.only.includes(target)) &&
       (('final' in r) || ('type' in r && r.type === 'final') || ('rule' in r && standardRules.get(r.rule)?.type === 'final'))
     );
-    if (finalEntries.length === 0) problems.push(`配置 ${profile.name} 缺少 ${target === 'mihomo' ? 'MATCH' : 'FINAL'} 兜底规则`);
+    if (finalEntries.length === 0) problems.push(`配置 ${profile.name} 缺少 ${finalRuleName(target)} 兜底规则`);
     if (finalEntries.length > 1) problems.push(`配置 ${profile.name} 的兜底规则必须恰好一条`);
     const visible = profile.rules.filter((r) => !r.only || r.only.includes(target));
     if (finalEntries.length && visible[visible.length - 1] !== finalEntries[0]) {

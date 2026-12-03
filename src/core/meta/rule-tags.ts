@@ -1,4 +1,4 @@
-import type { Meta, ProfileMeta, RuleEntry } from './types.ts';
+import type { Meta, ProfileMeta, RuleEntry, Target } from './types.ts';
 
 export interface TagConflict {
   tag: string;
@@ -7,7 +7,13 @@ export interface TagConflict {
   reason: string;
 }
 
-/** 规则行在 Loon 里是否落成一条 [Remote Rule]，是则返回它引用或代表的规则集 slug */
+/** 远程规则段的 tag 概念只有 Loon / QX 有，两端的端名不同 */
+const REMOTE_TAG_TARGETS: Record<string, { label: string }> = {
+  loon: { label: 'Loon' },
+  qx: { label: 'QuantumultX' },
+};
+
+/** 规则行在该端是否落成一条远程规则段行，是则返回它引用或代表的规则集 slug */
 function remoteRulesetOf(entry: RuleEntry, meta: Meta): string | null {
   if ('ruleset' in entry) return entry.ruleset;
   if ('rule' in entry) {
@@ -19,18 +25,20 @@ function remoteRulesetOf(entry: RuleEntry, meta: Meta): string | null {
 }
 
 /**
- * 检查 Loon 配置里 [Remote Rule] 的 tag 是否唯一
+ * 检查配置里远程规则段的 tag 是否唯一（Loon 的 [Remote Rule] / QX 的 [filter_remote]）
  * tag 来自规则行的名称，重复即冲突（含同一规则集被两行用同一名称引用）
  * @param meta 全量元数据
  * @param profile 待校验配置
  * @returns 冲突列表；无冲突返回空数组
  */
-export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[] {
-  if (profile.target !== 'loon') return [];
+export function remoteTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[] {
+  const remote = REMOTE_TAG_TARGETS[profile.target];
+  if (!remote) return [];
+  const target = profile.target as Target;
 
   const byTag = new Map<string, { rows: number[]; slugs: Set<string> }>();
   profile.rules.forEach((entry, i) => {
-    if (entry.only && !entry.only.includes('loon')) return;
+    if (entry.only && !entry.only.includes(target)) return;
     const slug = remoteRulesetOf(entry, meta);
     if (!slug) return;
     // 标准规则行不可改名称，tag 回退到规则集 slug
@@ -52,7 +60,7 @@ export function loonTagConflicts(meta: Meta, profile: ProfileMeta): TagConflict[
     conflicts.push({
       tag,
       rows: bucket.rows,
-      reason: `第 ${bucket.rows.map((i) => i + 1).join('、')} 条规则生成的 Loon 远程规则名「${tag}」重复（规则集 ${slugs}），请改名`,
+      reason: `第 ${bucket.rows.map((i) => i + 1).join('、')} 条规则生成的 ${remote.label} 远程规则名「${tag}」重复（规则集 ${slugs}），请改名`,
     });
   }
   return conflicts;

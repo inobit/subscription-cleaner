@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { readAuthMiddleware } from '../middleware/read-auth.ts';
 import { D1ConfigStore } from '../storage/d1-config.ts';
 import type { WorkerEnv } from '../config-worker.ts';
-import type { RuleSetMeta } from '../core/meta/types.ts';
+import type { RuleSetMeta, RuleSource } from '../core/meta/types.ts';
 import { detectFormat, rankedSources } from '../core/meta/rule-sources.ts';
 import { rulesCacheKey, rulesLastGoodKey, rulesetFingerprint } from '../core/meta/cache-keys.ts';
 
@@ -17,6 +17,15 @@ const HISTORY_LIMIT = 10;
 
 export type SupplyMode = 'passthrough' | 'convert' | 'extract';
 export type Outcome = 'ok' | 'stale' | 'error';
+
+/** 取源记录里的源格式标签：QX 原生 `.list` 与 Loon 的 `.list` 词表不同，展示时区分开 */
+function sourceFormatLabel(source: Pick<RuleSource, 'url' | 'target'>): string {
+  const label = labelFromUrl(source.url);
+  return label === 'loon-list' && source.target === 'qx' ? 'qx-list' : label;
+}
+
+/** 下发扩展名对应的端名，用于失败文案（mrs / lsr 走直供，不会走到转换失败分支） */
+const EXT_LABEL: Record<string, string> = { yaml: 'mihomo', list: 'Loon', qx: 'QuantumultX' };
 
 /** 一次真实回源的完整记录（规格 §2.2） */
 export interface ProvLast {
@@ -78,11 +87,11 @@ export function createRulesRouter(): Hono {
   router.get('/rules/:file', readAuthMiddleware, async (c) => {
     const env = c.env as WorkerEnv;
     const file = c.req.param('file');
-    const match = /^(.+)\.(yaml|list|mrs|lsr)$/.exec(file);
-    if (!match) return c.json({ error: '扩展名必须是 yaml / list / mrs / lsr' }, 400);
+    const match = /^(.+)\.(yaml|list|qx|mrs|lsr)$/.exec(file);
+    if (!match) return c.json({ error: '扩展名必须是 yaml / list / qx / mrs / lsr' }, 400);
     const slug = decodeURIComponent(match[1]);
-    const ext = match[2] as 'yaml' | 'list' | 'mrs' | 'lsr';
-    // Loon 的 no-resolve 只能体现在下发内容里，用查询参数区分变体
+    const ext = match[2] as 'yaml' | 'list' | 'qx' | 'mrs' | 'lsr';
+    // Loon / QX 的 no-resolve 只能体现在下发内容里，用查询参数区分变体
     const noResolve = c.req.query('nr') === '1';
     const variant = noResolve ? 'nr' : undefined;
 
@@ -161,16 +170,17 @@ export function createRulesRouter(): Hono {
             mode: droppedTotal > 0 ? 'extract' : 'convert',
             kept: 0, dropped: droppedTotal, outcome: 'error',
             error: parsed.entries.length
-              ? `${ext === 'list' ? 'Loon' : 'mihomo'} 无法表达这些类型：${emitted.droppedTypes.join(', ') || '未知'}（丢弃 ${droppedTotal} 条）`
+              ? `${EXT_LABEL[ext]} 无法表达这些类型：${emitted.droppedTypes.join(', ') || '未知'}（丢弃 ${droppedTotal} 条）`
               : `源内容与 behavior=${ruleset.behavior} 不匹配，${droppedTotal} 条全部被丢弃`,
           };
           throw new Error(failure.error);
         }
 
+        // .qx 的内容总要重写（类型换词 + 第三字段策略），因此不算透传，恒走 convert
         const sameFormat =
           (ext === 'yaml' && format === 'clash-yaml') ||
           (ext === 'list' && format === 'loon-list');
-        const preferred = source.target === (ext === 'list' ? 'loon' : 'mihomo');
+        const preferred = source.target === (ext === 'list' ? 'loon' : ext === 'qx' ? 'qx' : 'mihomo');
         const extracted = droppedTotal > 0 && ruleset.behavior !== 'classical';
         const mode: SupplyMode = extracted ? 'extract' : sameFormat && preferred ? 'passthrough' : 'convert';
 
@@ -181,7 +191,7 @@ export function createRulesRouter(): Hono {
           fetchedAt: Date.now(),
         };
         await writeProv(env.SUBSCRIPTION_KV, slug, ext, {
-          at: Date.now(), sourceUrl: source.url, sourceFormat: labelFromUrl(source.url), mode,
+          at: Date.now(), sourceUrl: source.url, sourceFormat: sourceFormatLabel(source), mode,
           kept: emitted.kept, dropped: droppedTotal, outcome: 'ok',
         }, variant);
         break;
@@ -190,7 +200,7 @@ export function createRulesRouter(): Hono {
         // 网络错误也要留下尝试的源与格式，便于溯源
         if (!failure) {
           failure = {
-            at: Date.now(), sourceUrl: source.url, sourceFormat: labelFromUrl(source.url),
+            at: Date.now(), sourceUrl: source.url, sourceFormat: sourceFormatLabel(source),
             mode: 'passthrough', kept: 0, dropped: 0, outcome: 'error',
             error: error instanceof Error ? error.message : String(error),
           };
@@ -249,7 +259,7 @@ function respond(c: any, ext: string, entry: CacheEntry, noResolve = false): Res
     return c.body(bytes.buffer as ArrayBuffer);
   }
   c.header('Content-Type', ext === 'yaml' ? 'text/yaml; charset=utf-8' : 'text/plain; charset=utf-8');
-  // no-resolve 变体只改 Loon 的 .list 内容
-  const body = noResolve && ext === 'list' ? applyNoResolve(entry.body) : entry.body;
+  // no-resolve 变体改 Loon 的 .list 与 QX 的 .qx 内容（两端的绑定行都没有这个参数）
+  const body = noResolve && (ext === 'list' || ext === 'qx') ? applyNoResolve(entry.body) : entry.body;
   return c.body(body);
 }

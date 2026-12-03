@@ -27,6 +27,10 @@ describe('缓存键', () => {
       .toEqual({ slug: 'ads', variant: 'list:nr', fingerprint: 'abc123' });
     expect(parseCacheKey(`rules:${CACHE_VERSION}:ads:yaml:abc`))
       .toEqual({ slug: 'ads', variant: 'yaml', fingerprint: 'abc' });
+    expect(parseCacheKey('rules:v9:x:qx:nr:fp'))
+      .toEqual({ slug: 'x', variant: 'qx:nr', fingerprint: 'fp' });
+    expect(parseCacheKey(rulesCacheKey('ads', 'qx', 'fp')))
+      .toEqual({ slug: 'ads', variant: 'qx', fingerprint: 'fp' });
     expect(parseCacheKey(`rules:lastgood:ads:yaml`)).toBeNull();
   });
 

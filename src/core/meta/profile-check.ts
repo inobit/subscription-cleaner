@@ -2,7 +2,7 @@ import type { Meta, ProfileMeta, RuleEntry } from './types.ts';
 import { canUseType } from '../render/rule-types.ts';
 import { targetFeasible } from './rule-sources.ts';
 import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from './targets.ts';
-import { loonTagConflicts } from './rule-tags.ts';
+import { remoteTagConflicts } from './rule-tags.ts';
 import { validateBaseRuleSets } from './base-refs.ts';
 
 export interface ValidationIssue {
@@ -74,18 +74,19 @@ export function validateProfileForTarget(meta: Meta, profile: ProfileMeta): Prof
   // base 里 rule-set:<slug> 的引用同样要能解析到规则集
   for (const baseIssue of validateBaseRuleSets(meta, profile)) add(baseIssue.reason, baseIssue.fieldPath);
 
-  // Loon: [Remote Rule] 的 tag 来自名称，因此规则集行必填且互不重复
-  for (const conflict of loonTagConflicts(meta, profile)) {
+  // Loon [Remote Rule] / QX [filter_remote] 的 tag 来自名称，因此规则集行必填且互不重复
+  for (const conflict of remoteTagConflicts(meta, profile)) {
     add(conflict.reason, 'rules[].ruleset', conflict.rows[conflict.rows.length - 1]);
   }
 
   visible.forEach(({ entry, i }) => {
-    if (target === 'loon' && !('rule' in entry)) {
+    if ((target === 'loon' || target === 'qx') && !('rule' in entry)) {
       // 标准规则行的 tag 回退到规则集 slug，只有手写的规则集行需要显式名称
       const slug = 'ruleset' in entry ? entry.ruleset
         : 'type' in entry && entry.type === 'ruleset' ? entry.value : null;
       if (slug && !(('name' in entry ? entry.name : '') ?? '').trim()) {
-        add(`第 ${i + 1} 条规则引用的规则集「${slug}」需要填写名称（作为 Loon 的 tag）`, 'rules[].name', i);
+        const label = target === 'qx' ? 'QuantumultX' : 'Loon';
+        add(`第 ${i + 1} 条规则引用的规则集「${slug}」需要填写名称（作为 ${label} 的 tag）`, 'rules[].name', i);
       }
     }
     if ('type' in entry && !canUseType(entry.type, target, false)) {

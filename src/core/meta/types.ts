@@ -1,6 +1,9 @@
 /** 配置管理系统的目标无关元数据（D2–D11） */
 
-export type Target = 'mihomo' | 'loon';
+export type Target = 'mihomo' | 'loon' | 'qx';
+
+/** target 全集：遍历矩阵一律用它，避免新增端时漏改 */
+export const TARGETS: Target[] = ['mihomo', 'loon', 'qx'];
 
 export type Member =
   | { node: string }
@@ -32,7 +35,7 @@ export type RuleBehavior = 'domain' | 'ipcidr' | 'classical';
 
 export interface RuleSource {
   url: string;
-  /** 面向用户的字段：这个 URL 供哪个端使用；缺省的旧数据视为两端通用 */
+  /** 面向用户的字段：这个 URL 供哪个端使用；缺省的旧数据视为三端通用 */
   target?: Target;
   /** 旧数据的内部格式提示；新数据从 URL / 内容推断真实格式 */
   format?: RuleFormat;

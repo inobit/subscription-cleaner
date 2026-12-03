@@ -94,6 +94,9 @@ describe('no-resolve 变体', () => {
     expect(out[5]).toBe('DOMAIN-KEYWORD,openai');
     // 已带的不能重复追加
     expect(out[6]).toBe('IP-CIDR,9.9.9.0/24,no-resolve');
+    // QX 的 ip6-cidr 写法同样要挂 no-resolve
+    expect(applyNoResolve('ip6-cidr,2001:db8::/32,proxy').split('\n')[0])
+      .toBe('ip6-cidr,2001:db8::/32,proxy,no-resolve');
   });
 });
 
@@ -114,5 +117,56 @@ describe('域名后缀标记与行为不匹配', () => {
     expect(parseRules(text, 'clash-yaml', 'domain').entries).toHaveLength(0);
     expect(parseRules(text, 'clash-yaml', 'domain').dropped).toBe(2);
     expect(parseRules(text, 'clash-yaml', 'classical').entries).toHaveLength(2);
+  });
+});
+
+describe('QuantumultX 变体', () => {
+  it('类型换 QX 词表并转小写，第三字段固定 proxy', () => {
+    const parsed = parseRules('payload:\n  - DOMAIN-SUFFIX,a.com\n  - IP-CIDR6,2001:db8::/32\n  - DOMAIN-KEYWORD,openai\n', 'clash-yaml', 'classical');
+    expect(emitRules(parsed.entries, 'qx', 'classical').body)
+      .toBe('host-suffix,a.com,proxy\nip6-cidr,2001:db8::/32,proxy\nhost-keyword,openai,proxy\n');
+  });
+
+  it('GEOIP 的国家码在 .qx 里写小写，与本地规则同口径', () => {
+    // parse 阶段不产出 GEOIP（behavior 表里没有），这里直接测发射层
+    const entries = [{ type: 'GEOIP', value: 'CN', params: [] }];
+    expect(emitRules(entries, 'qx', 'classical').body).toBe('geoip,cn,proxy\n');
+    // 其它端与其它类型保持原样
+    expect(emitRules(entries, 'list', 'classical').body).toBe('GEOIP,CN\n');
+    expect(emitRules([{ type: 'DOMAIN', value: 'B.com', params: [] }], 'qx', 'classical').body).toBe('host,B.com,proxy\n');
+  });
+
+  it('PROCESS-NAME / URL-REGEX 丢弃且 droppedTypes 可见', () => {
+    const parsed = parseRules('payload:\n  - PROCESS-NAME,curl\n  - URL-REGEX,^http://a\n  - DOMAIN,b.com\n', 'clash-yaml', 'classical');
+    const emitted = emitRules(parsed.entries, 'qx', 'classical');
+    expect(emitted.body).toBe('host,b.com,proxy\n');
+    expect(emitted.dropped).toBe(2);
+    expect(emitted.droppedTypes.sort()).toEqual(['PROCESS-NAME', 'URL-REGEX']);
+  });
+
+  it('QX 原生源（HOST-SUFFIX / IP6-CIDR / 行内策略）归一后 → .qx 与 → .list 都正确', () => {
+    const text = 'HOST-SUFFIX,bm7.example,Lan\nIP6-CIDR,2001:db8::/32,Direct\nHOST-WILDCARD,*.x.com,proxy\nIP-CIDR,9.9.9.0/24,direct,no-resolve\n';
+    const parsed = parseRules(text, 'text', 'classical');
+    expect(parsed.entries.map((e) => `${e.type},${e.value}`)).toEqual([
+      'DOMAIN-SUFFIX,bm7.example',
+      'IP-CIDR6,2001:db8::/32',
+      'IP-CIDR,9.9.9.0/24',
+    ]);
+    // HOST-WILDCARD 无内部等价类型，丢弃计数
+    expect(parsed.dropped).toBe(1);
+    expect(emitRules(parsed.entries, 'qx', 'classical').body)
+      .toBe('host-suffix,bm7.example,proxy\nip6-cidr,2001:db8::/32,proxy\nip-cidr,9.9.9.0/24,proxy,no-resolve\n');
+    expect(emitRules(parsed.entries, 'list', 'classical').body)
+      .toBe('DOMAIN-SUFFIX,bm7.example\nIP-CIDR6,2001:db8::/32\nIP-CIDR,9.9.9.0/24,no-resolve\n');
+  });
+
+  it('nr 变体在 .qx 行尾追加 no-resolve（第三字段之后）', async () => {
+    const { applyNoResolve } = await import('../../src/core/render/rule-convert.ts');
+    const parsed = parseRules('payload:\n  - IP-CIDR,1.2.3.0/24\n  - DOMAIN,b.com\n', 'clash-yaml', 'classical');
+    const body = emitRules(parsed.entries, 'qx', 'classical').body;
+    expect(applyNoResolve(body).trimEnd().split('\n')).toEqual([
+      'ip-cidr,1.2.3.0/24,proxy,no-resolve',
+      'host,b.com,proxy',
+    ]);
   });
 });

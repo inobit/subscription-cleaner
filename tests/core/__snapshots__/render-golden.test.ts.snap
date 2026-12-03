@@ -1,0 +1,305 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`渲染输出 golden 快照 > renderLoon 全量文本不变 1`] = `
+"[General]
+port = 12345
+ipv6-vif = off
+
+[MITM]
+hostname = example.com
+
+[Proxy]
+mine-hy2 = Hysteria2,hy2.example.com,443,"MOCK_PASSWORD",sni=hy2.example.com,skip-cert-verify=true,download-bandwidth=50,udp=true
+mine-reality = VLESS,mine-reality.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=10bd7bdc691e638a,over-tls=true,sni=www.microsoft.com,tls-profile=chrome,udp=true
+mine-[实验] 香港 01 = VLESS,mine---------01.example.com,29901,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=4be19182,over-tls=true,sni=speed.cloudflare.com,tls-profile=chrome,udp=true
+mine-[实验] 新加坡 = VLESS,mine---------.example.com,29911,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=672ac7ff,over-tls=true,sni=www.bing.com,tls-profile=chrome,udp=true
+mine-[实验] 台湾 01 = VLESS,mine---------01.example.com,29991,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=4be19182,over-tls=true,sni=speed.cloudflare.com,tls-profile=chrome,udp=true
+mine-[实验] 日本 = VLESS,mine--------.example.com,29921,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=4be19182,over-tls=true,sni=speed.cloudflare.com,tls-profile=chrome,udp=true
+mine-[实验] 美国 01 = VLESS,mine---------01.example.com,29941,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=4be19182,over-tls=true,sni=speed.cloudflare.com,tls-profile=chrome,udp=true
+mine-[实验] 澳大利亚 = VLESS,mine----------.example.com,29971,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=672ac7ff,over-tls=true,sni=www.bing.com,tls-profile=chrome,udp=true
+mine-[高级] 德国 = VLESS,mine--------.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=tcp,flow=xtls-rprx-vision,public-key="UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc",short-id=672ac7ff,over-tls=true,sni=www.bing.com,tls-profile=chrome,udp=true
+mine-cf-ws = VLESS,mine-cf-ws.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/websocket,host=n.opts.ccwu.cc,over-tls=true,sni=n.opts.ccwu.cc,udp=true
+mine-cloady-vless-us-west1 = VLESS,mine-cloady-vless-us-west1.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/0ab99b960644172e,host=cdn.example.com,over-tls=true,sni=cdn.example.com,udp=true
+mine-cloady-vless-us-east1 = VLESS,mine-cloady-vless-us-east1.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/ab77deb587b0c56f,host=cdn.example.com,over-tls=true,sni=cdn.example.com,udp=true
+mine-cloady-vless-jp1 = VLESS,mine-cloady-vless-jp1.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/f11c7bf4118f59f0,host=cdn.example.com,over-tls=true,sni=cdn.example.com,udp=true
+mine-cloady-vless-de-eu1 = VLESS,mine-cloady-vless-de-eu1.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/8231fe2342b60999,host=cdn.example.com,over-tls=true,sni=cdn.example.com,udp=true
+mine-cloady-vless-us-west2 = VLESS,mine-cloady-vless-us-west2.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/42fd2d5fe772550a,host=cdn.example.com,over-tls=true,sni=cdn.example.com,udp=true
+mine-ws-Nodaroo-Stockholm = VLESS,mine-ws-nodaroo-stockholm.example.com,443,"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",transport=ws,path=/3c02c4b59c059b79,host=cdn.example.com,over-tls=true,sni=cdn.example.com,tls-profile=chrome,udp=true
+
+[Proxy Group]
+香港 = url-test, mine-[实验] 香港 01, url = https://example.com/204, interval = 300, tolerance = 50, img-url = https://example.com/hk.png
+PROXY = select, 香港, mine-cf-ws, DIRECT, img-url = https://example.com/proxy.png
+
+[Rule]
+GEOIP,CN,DIRECT
+IP-CIDR,1.2.3.0/24,PROXY,no-resolve
+DOMAIN-SUFFIX,ads.example,REJECT
+DOMAIN-SUFFIX,example.com,PROXY
+FINAL, PROXY
+
+[Remote Rule]
+https://worker.example.com/rules/openai.list?token=read-token, policy = PROXY, tag = openai, enabled = true
+https://worker.example.com/rules/cn-ip.list?token=read-token&nr=1, policy = PROXY, tag = CNIP, enabled = true
+"
+`;
+
+exports[`渲染输出 golden 快照 > renderMihomo 全量文本不变 1`] = `
+"# mihomo base
+port: 7890
+mode: rule
+proxies:
+  - name: mine-hy2
+    type: hysteria2
+    server: hy2.example.com
+    port: 443
+    udp: true
+    password: MOCK_PASSWORD
+    sni: hy2.example.com
+    skip-cert-verify: true
+    up: '20'
+    down: '50'
+  - name: mine-reality
+    type: vless
+    server: mine-reality.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.microsoft.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 10bd7bdc691e638a
+  - name: mine-[实验] 香港 01
+    type: vless
+    server: mine---------01.example.com
+    port: 29901
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: speed.cloudflare.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 4be19182
+  - name: mine-[实验] 新加坡
+    type: vless
+    server: mine---------.example.com
+    port: 29911
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.bing.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 672ac7ff
+  - name: mine-[实验] 台湾 01
+    type: vless
+    server: mine---------01.example.com
+    port: 29991
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: speed.cloudflare.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 4be19182
+  - name: mine-[实验] 日本
+    type: vless
+    server: mine--------.example.com
+    port: 29921
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: speed.cloudflare.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 4be19182
+  - name: mine-[实验] 美国 01
+    type: vless
+    server: mine---------01.example.com
+    port: 29941
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: speed.cloudflare.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 4be19182
+  - name: mine-[实验] 澳大利亚
+    type: vless
+    server: mine----------.example.com
+    port: 29971
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.bing.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 672ac7ff
+  - name: mine-[高级] 德国
+    type: vless
+    server: mine--------.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.bing.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: UO-bGL_Q6O6w7T_OSF8X9GupG30Rkb6g_RcjpgrO5fc
+      short-id: 672ac7ff
+  - name: mine-cf-ws
+    type: vless
+    server: mine-cf-ws.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: n.opts.ccwu.cc
+    ws-opts:
+      path: /websocket
+      headers:
+        Host: n.opts.ccwu.cc
+  - name: mine-cloady-vless-us-west1
+    type: vless
+    server: mine-cloady-vless-us-west1.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    ws-opts:
+      path: /0ab99b960644172e
+      headers:
+        Host: cdn.example.com
+  - name: mine-cloady-vless-us-east1
+    type: vless
+    server: mine-cloady-vless-us-east1.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    ws-opts:
+      path: /ab77deb587b0c56f
+      headers:
+        Host: cdn.example.com
+  - name: mine-cloady-vless-jp1
+    type: vless
+    server: mine-cloady-vless-jp1.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    ws-opts:
+      path: /f11c7bf4118f59f0
+      headers:
+        Host: cdn.example.com
+  - name: mine-cloady-vless-de-eu1
+    type: vless
+    server: mine-cloady-vless-de-eu1.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    ws-opts:
+      path: /8231fe2342b60999
+      headers:
+        Host: cdn.example.com
+  - name: mine-cloady-vless-us-west2
+    type: vless
+    server: mine-cloady-vless-us-west2.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    ws-opts:
+      path: /42fd2d5fe772550a
+      headers:
+        Host: cdn.example.com
+  - name: mine-ws-Nodaroo-Stockholm
+    type: vless
+    server: mine-ws-nodaroo-stockholm.example.com
+    port: 443
+    uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+    network: ws
+    tls: true
+    udp: true
+    servername: cdn.example.com
+    client-fingerprint: chrome
+    ws-opts:
+      path: /3c02c4b59c059b79
+      headers:
+        Host: cdn.example.com
+proxy-groups:
+  - name: 香港
+    type: url-test
+    proxies:
+      - mine-[实验] 香港 01
+    url: https://example.com/204
+    interval: 300
+    tolerance: 50
+    icon: https://example.com/hk.png
+  - name: PROXY
+    type: select
+    proxies:
+      - 香港
+      - mine-cf-ws
+      - DIRECT
+    img-url: https://example.com/proxy.png
+rule-providers:
+  openai:
+    type: http
+    url: https://worker.example.com/rules/openai.yaml?token=read-token
+    interval: 86400
+    path: ./rules/openai.yaml
+    behavior: classical
+    format: yaml
+  cn-ip:
+    type: http
+    url: https://worker.example.com/rules/cn-ip.yaml?token=read-token
+    interval: 86400
+    path: ./rules/cn-ip.yaml
+    behavior: ipcidr
+    format: yaml
+rules:
+  - RULE-SET,openai,PROXY
+  - GEOIP,CN,DIRECT
+  - RULE-SET,cn-ip,PROXY,no-resolve
+  - IP-CIDR,1.2.3.0/24,PROXY,no-resolve
+  - DOMAIN-SUFFIX,ads.example,REJECT
+  - DOMAIN-SUFFIX,example.com,PROXY
+  - MATCH,PROXY
+"
+`;

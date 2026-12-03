@@ -9,6 +9,7 @@ import { feasibilityMap, targetFeasible } from '../core/meta/rule-sources.ts';
 import { renderMihomo } from '../core/render/mihomo.ts';
 import { collectRuleDependencies } from '../core/render/rules.ts';
 import { renderLoon, validateLoonConfig } from '../core/render/loon.ts';
+import { renderQuantumultX, validateQuantumultXConfig } from '../core/render/qx.ts';
 import { loadRenderNodes, syncAllSources, syncSource } from '../services/node-sync.ts';
 import { parseProxyUri } from '../core/parser/uri.ts';
 import { toShareLink } from '../core/render/share-link.ts';
@@ -19,7 +20,25 @@ import { parseCacheKey, rulesetFingerprint } from '../core/meta/cache-keys.ts';
 
 import type { WorkerEnv } from '../config-worker.ts';
 import { publicOrigin } from '../utils/origin.ts';
-import type { Meta, ProfileMeta, RuleSetMeta, Target } from '../core/meta/types.ts';
+import type { Meta, ProfileMeta, RenderOptions, RenderReport, RuleSetMeta, Target } from '../core/meta/types.ts';
+
+interface Rendered {
+  text: string;
+  report: RenderReport;
+}
+
+/** 段结构校验的结果并进 problems，让预览与 /loon、/qx 出口的判断一致 */
+function withSectionCheck(output: Rendered, validate: (text: string) => string[]): Rendered {
+  output.report.problems.push(...validate(output.text));
+  return output;
+}
+
+/** 预览用的 target → 渲染器（含各端的段结构校验）；新增 target 只在这里加一行 */
+const PREVIEW_RENDERERS: Record<Target, (options: RenderOptions) => Rendered> = {
+  mihomo: renderMihomo,
+  loon: (options) => withSectionCheck(renderLoon(options), validateLoonConfig),
+  qx: (options) => withSectionCheck(renderQuantumultX(options), validateQuantumultXConfig),
+};
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -402,10 +421,12 @@ export function createAdminRouter(): Hono {
     const store = new D1ConfigStore((c.env as WorkerEnv).CONFIG_DB);
     const nodes = await loadRenderNodes(store);
     const target = c.req.query('target');
-    // Loon 发射器只支持 vless / hysteria2；mihomo 支持全部解析出的节点
+    // 各端发射器支持的协议不同；mihomo 支持全部解析出的节点
     const visible = target === 'loon'
       ? nodes.filter((n) => ['vless', 'hysteria2', 'hy2'].includes(String(n.type).toLowerCase()))
-      : nodes;
+      : target === 'qx'
+        ? nodes.filter((n) => ['ss', 'shadowsocks', 'vmess', 'vless', 'trojan', 'http', 'socks5'].includes(String(n.type).toLowerCase()))
+        : nodes;
     return c.json({ names: visible.map((n) => n.name) });
   });
 
@@ -445,7 +466,7 @@ export function createAdminRouter(): Hono {
     const meta = await store.getMeta();
     const provenance: Record<string, Record<string, unknown>> = {};
     for (const ruleset of meta?.rulesets ?? []) {
-      for (const ext of ['yaml', 'list', 'mrs', 'lsr']) {
+      for (const ext of ['yaml', 'list', 'qx', 'mrs', 'lsr']) {
         for (const variant of [undefined, 'nr']) {
           const key = variant ? `prov:${ruleset.slug}:${ext}:${variant}` : `prov:${ruleset.slug}:${ext}`;
           const entry = await env.SUBSCRIPTION_KV.get<unknown>(key, 'json');
@@ -550,9 +571,10 @@ export function createAdminRouter(): Hono {
       const nodes = await loadRenderNodes(store);
       const token = String(body.token ?? '<your api token>') || '<your api token>';
       const options = { nodes, meta, profile, rulesBaseUrl: publicOrigin(c), token };
-      const result = profile.target === 'mihomo' ? renderMihomo(options) : renderLoon(options);
+      const renderer = PREVIEW_RENDERERS[profile.target] ?? PREVIEW_RENDERERS.mihomo;
+      const result = renderer(options);
       const validated = validateProfileForTarget(meta, profile);
-      const problems = [...result.report.problems, ...validated.problems, ...(profile.target === 'loon' ? validateLoonConfig(result.text) : [])];
+      const problems = [...result.report.problems, ...validated.problems];
       return c.json({ rendered: result.text, report: { ...result.report, problems, warnings: result.report.warnings } });
     }
     return c.json({ error: '尚未初始化 meta' }, 503);

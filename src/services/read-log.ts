@@ -20,7 +20,7 @@ export function clientIp(c: ReadContext): string {
 }
 
 /**
- * 记录一次配置拉取（mihomo / loon / 订阅）
+ * 记录一次配置拉取（mihomo / loon / qx / 订阅）
  * 记录失败不影响下发：写日志是旁路，不能因此让客户端拿不到配置
  */
 export async function recordConfigRead(

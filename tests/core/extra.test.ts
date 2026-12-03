@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendLoonExtra, configNodeExtra, mergeMihomoNode, normalizeExtra } from '../../src/core/render/extra.ts';
+import { appendNodeExtra, configNodeExtra, mergeMihomoNode, normalizeExtra } from '../../src/core/render/extra.ts';
 import { expandGroups } from '../../src/core/render/groups.ts';
 import type { Meta, ProfileMeta } from '../../src/core/meta/types.ts';
 
@@ -29,7 +29,7 @@ describe('节点默认参数 extra', () => {
 
   it('Loon 追加参数时不覆盖节点已有字段', () => {
     const parts = ['transport=tcp', 'udp=false'];
-    appendLoonExtra(parts, { udp: true, 'block-quic': true });
+    appendNodeExtra(parts, { udp: true, 'block-quic': true });
     expect(parts).toEqual(['transport=tcp', 'udp=false', 'block-quic=true']);
   });
 
