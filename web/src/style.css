@@ -149,6 +149,7 @@ label.inline input, .check input { width: auto; margin: 0; }
 .badge.impact { background: var(--color-error); color: var(--color-error-content); border-color: transparent; font-weight: 600; }
 .badge.target.mihomo { background: var(--color-info); color: var(--color-info-content); border-color: transparent; }
 .badge.target.loon { background: var(--color-success); color: var(--color-success-content); border-color: transparent; }
+.badge.target.qx { background: var(--color-warning); color: var(--color-warning-content); border-color: transparent; }
 .badge.target.unusable { background: var(--color-error); color: var(--color-error-content); border-color: transparent; }
 .bad-row { border-color: var(--color-error) !important; }
 /* 错误字段：单条 2px 深/亮红边框，不用 outline 双线 */
@@ -349,6 +350,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .edit-row label { margin: 0; }
 .edit-row input, .edit-row select { margin-top: 0; padding: 6px 10px; font-size: 13px; text-align: left; }
 .member-preview { flex-basis: 100%; font-size: 12px; color: var(--muted); word-break: break-word; margin-top: 6px; }
+.preview-report { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2, transparent); max-height: 30vh; overflow-y: auto; }
+.report-block { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.report-block summary { cursor: pointer; color: var(--muted); }
+.report-block.report-bad strong { color: var(--color-error); }
+.report-block .problems-list { max-height: 18vh; }
 .problems-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
 .problems-list li { line-height: 1.5; }
 .preview-list { margin: 6px 0 0; padding-left: 18px; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }

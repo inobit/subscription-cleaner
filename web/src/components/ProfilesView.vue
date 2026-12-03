@@ -8,9 +8,10 @@ import { api } from '../api';
 import { askConfirm, toast } from '../notify';
 import { statusOf, type ImpactMap } from '../impact';
 import { profileSummary } from '../summary';
+import { finalRuleName } from '../targets';
 
 const emit = defineEmits<{
-  (e: 'preview', payload: { text: string; title: string; filename: string }): void;
+  (e: 'preview', payload: { text: string; title: string; filename: string; problems?: string[]; warnings?: string[] }): void;
 }>();
 
 const props = defineProps<{
@@ -33,8 +34,7 @@ const items = computed(() => (props.meta.profiles ?? []).map((p: any) => {
       ? `${p.target} · ${props.summaries[p.name].rules} 条规则 · ${props.summaries[p.name].groups} 个策略组 · ${props.summaries[p.name].rulesets} 个规则集`
       : profileSummary(p, props.meta),
     badges: [
-      p.target === 'mihomo' ? 'MATCH' : 'FINAL',
-      ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
+      finalRuleName(p.target),      ...(state && !state.ok ? [{ text: '待校验', className: 'impact', title: state.reasons.join('；') }] : []),
     ],
   };
 }));

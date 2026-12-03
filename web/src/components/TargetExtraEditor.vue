@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { askConfirm, toast } from '../notify';
+import { TARGETS, targetLabel, type Target } from '../targets';
 
 type ExtraValue = string | number | boolean;
-type ExtraTarget = 'mihomo' | 'loon';
+type ExtraTarget = Target;
 type TargetExtra = Record<string, Record<string, ExtraValue>>;
 
 const props = withDefaults(defineProps<{
@@ -14,7 +15,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', value: TargetExtra): void }>();
 
 interface Row { target: ExtraTarget; content: string }
-const TARGETS: ExtraTarget[] = ['mihomo', 'loon'];
 
 /** 单 target 模式只有一段 JSON；多 target 模式按 target 分行 */
 const single = computed(() => props.target !== undefined);
@@ -90,7 +90,7 @@ function availableTargets(current: ExtraTarget): ExtraTarget[] {
       <div v-for="(row, i) in rows" :key="row.target" class="target-extra-row">
         <label>目标
           <select v-model="row.target" title="该 extra 适用的 target" @change="commit">
-            <option v-for="t in availableTargets(row.target)" :key="t" :value="t">{{ t }}</option>
+            <option v-for="t in availableTargets(row.target)" :key="t" :value="t">{{ targetLabel(t) }}</option>
           </select>
         </label>
         <label>内容（JSON 对象）

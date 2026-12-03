@@ -1,29 +1,41 @@
+import { TARGETS, type Target } from './targets';
+
 /** 策略下拉：组名 + 可选节点名 + 按当前 target 过滤的内置策略。 */
-export type PolicyTarget = 'mihomo' | 'loon';
+export type PolicyTarget = Target;
 
 export interface PolicyOption {
   value: string;
   label: string;
 }
 
-/** support 为空表示两端通用，标签里不再标注 target */
-const BUILTIN_POLICIES = [
-  { value: 'DIRECT', support: '' },
-  { value: 'REJECT', support: '' },
-  { value: 'REJECT-IMG', support: 'Loon' },
-  { value: 'REJECT-DICT', support: 'Loon' },
-  { value: 'REJECT-DROP', support: '' },
-  { value: 'REJECT-ARRAY', support: 'Loon' },
-] as const;
-
-export function builtinsForTarget(target?: PolicyTarget): ReadonlyArray<{ value: string; support: string }> {
-  if (!target) return BUILTIN_POLICIES;
-  return BUILTIN_POLICIES.filter((b) => !b.support || b.support.includes(target === 'mihomo' ? 'mihomo' : 'Loon'));
+interface BuiltinPolicy {
+  value: string;
+  /** 支持的 target 全集；三端全支持时标签里不标注 */
+  targets: Target[];
 }
 
-/** 内置策略标签：通用策略只显示名字，端特有才标注 target */
-function builtinLabel(builtin: { value: string; support: string }): string {
-  return builtin.support ? `${builtin.value}（${builtin.support}）` : builtin.value;
+const BUILTIN_POLICIES: BuiltinPolicy[] = [
+  { value: 'DIRECT', targets: ['mihomo', 'loon', 'qx'] },
+  { value: 'REJECT', targets: ['mihomo', 'loon', 'qx'] },
+  { value: 'REJECT-IMG', targets: ['loon'] },
+  { value: 'REJECT-DICT', targets: ['loon'] },
+  { value: 'REJECT-DROP', targets: ['mihomo', 'loon'] },
+  { value: 'REJECT-ARRAY', targets: ['loon'] },
+];
+
+/** 标签里的端名沿用既有写法：mihomo / Loon */
+const SUPPORT_LABEL: Record<Target, string> = { mihomo: 'mihomo', loon: 'Loon', qx: 'Quantumult X' };
+
+export function builtinsForTarget(target?: PolicyTarget): ReadonlyArray<BuiltinPolicy> {
+  if (!target) return BUILTIN_POLICIES;
+  return BUILTIN_POLICIES.filter((b) => b.targets.includes(target));
+}
+
+/** 内置策略标签：三端通用只显示名字，端特有才标注 target */
+function builtinLabel(builtin: BuiltinPolicy): string {
+  return builtin.targets.length === TARGETS.length
+    ? builtin.value
+    : `${builtin.value}（${builtin.targets.map((t) => SUPPORT_LABEL[t]).join(' / ')}）`;
 }
 
 export function policyOptions(groupNames: string[], nodeNames: string[] = [], includeNodes = false, target?: PolicyTarget): PolicyOption[] {

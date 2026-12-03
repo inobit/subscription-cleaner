@@ -11,9 +11,8 @@ import { api, post } from '../api';
 import { useSwipe } from '../swipe';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
-import { rulesetTargetList } from '../targets';
+import { TARGETS, rulesetTargetList, type Target } from '../targets';
 
-type Target = 'mihomo' | 'loon';
 interface SourceRow { url: string; target: Target }
 
 const props = defineProps<{
@@ -22,7 +21,6 @@ const props = defineProps<{
   impact?: ImpactMap;
 }>();
 
-const TARGETS: Target[] = ['mihomo', 'loon'];
 const TTL_OPTIONS = [
   { value: 1, label: '1 小时' },
   { value: 6, label: '6 小时' },
@@ -58,10 +56,10 @@ async function refreshBadges(): Promise<void> {
   try {
     const res = await post<any>('/preview', { scope: 'rulesets' });
     for (const rs of props.meta.rulesets ?? []) {
-      badges[rs.slug] = res.feasibility?.[rs.slug] ?? { mihomo: false, loon: false };
+      badges[rs.slug] = res.feasibility?.[rs.slug] ?? emptyFeasibility();
     }
   } catch {
-    for (const rs of props.meta.rulesets ?? []) badges[rs.slug] = { mihomo: false, loon: false };
+    for (const rs of props.meta.rulesets ?? []) badges[rs.slug] = emptyFeasibility();
   }
 }
 onMounted(() => {
@@ -141,14 +139,20 @@ function provenanceClass(slug: string): string {
 
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
 
-/** 旧数据没有 target：mrs 只归 mihomo，文本源补成两端各一条，避免编辑后丢失可用性 */
+/** 可行性未知时的默认徽章：三端都按不可用显示 */
+function emptyFeasibility(): Record<Target, boolean> {
+  return { mihomo: false, loon: false, qx: false };
+}
+
+/** 旧数据没有 target：mrs 只归 mihomo，文本源补成三端各一条，避免编辑后丢失可用性 */
 function expandLegacySources(sources: any[]): SourceRow[] {
   return sources.flatMap((s) => {
-    if (s.target === 'mihomo' || s.target === 'loon') return [{ url: s.url, target: s.target as Target }];
+    // 白名单必须覆盖所有 target，否则已知 target 的源会被当成旧数据展开
+    if (TARGETS.includes(s.target)) return [{ url: s.url, target: s.target as Target }];
     const isMrs = /\.mrs(?:$|[?#])/i.test(s.url ?? '');
     return isMrs
       ? [{ url: s.url, target: 'mihomo' as Target }]
-      : [{ url: s.url, target: 'mihomo' as Target }, { url: s.url, target: 'loon' as Target }];
+      : TARGETS.map((target) => ({ url: s.url, target }));
   });
 }
 
@@ -238,7 +242,7 @@ async function save(): Promise<void> {
       target,
       result: await post<any>('/preview', { scope: 'ruleset', slug: proposed.slug, target, ruleset: proposed }),
     })));
-    if (checks.every((c) => !c.result.feasible)) { toast.error('该规则集在 mihomo 和 Loon 均不可用，请检查 URL 与 target'); return; }
+    if (checks.every((c) => !c.result.feasible)) { toast.error('该规则集在 mihomo / Loon / Quantumult X 均不可用，请检查 URL 与 target'); return; }
     const next = JSON.parse(JSON.stringify(props.meta));
     const i = next.rulesets.findIndex((r: any) => r.slug === editing.value);
     if (i >= 0) next.rulesets[i] = proposed; else next.rulesets.push(proposed);
@@ -311,7 +315,7 @@ async function remove(): Promise<void> {
     <p class="note">转换结果按此时长缓存；上游内容变化不会自动失效，命中不了可用「清除缓存」。</p>
 
     <h3>来源（可添加多个）</h3>
-    <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo。</p>
+    <p class="note">每行填 URL 与 target；真实格式从 URL 后缀 / 内容推断，mrs 只供 mihomo、lsr 只供 Loon。</p>
     <div v-for="(source, i) in form.sources" :key="i" class="drag-item">
       <div
         class="edit-row ruleset-source swipe-row" :class="{ open: swipeOpen === `src-${i}` }"

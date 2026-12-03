@@ -12,7 +12,7 @@ import { inlineToRule, ruleTypeLabel, ruleTypeName, ruleTypesForTarget } from '.
 import { builtinOptions, policyOptions, withCurrent } from '../policies';
 import { useSwipe } from '../swipe';
 import { withStaleOption, type SelectOption } from '../reference-options';
-import { builtinTargets, groupTargets, isBuiltin, standardRuleTargets } from '../targets';
+import { builtinTargets, finalRuleName, groupTargets, isBuiltin, standardRuleTargets } from '../targets';
 import { rulesetFeasible, type RuleTarget } from '../rule-sources';
 import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, uniqueReasons, type ImpactMap } from '../impact';
@@ -29,7 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'saved'): void;
-  (e: 'preview', payload: { text: string; title: string; filename: string }): void;
+  (e: 'preview', payload: { text: string; title: string; filename: string; problems?: string[]; warnings?: string[] }): void;
 }>();
 
 const currentTarget = computed<RuleTarget>(() => form.value.target as RuleTarget);
@@ -84,7 +84,18 @@ const policyOpts = computed(() => {
     .map((g: any) => String(g.name));
   return policyOptions(groups, nodeNames.value, true, currentTarget.value);
 });
-const finalName = computed(() => (form.value.target === 'mihomo' ? 'MATCH' : 'FINAL'));
+const finalName = computed(() => finalRuleName(form.value.target));
+/** 预览用的标题与文件名；QX 习惯以 .conf 后缀整份导入 */
+const PREVIEW_TITLE: Record<RuleTarget, string> = {
+  mihomo: 'mihomo YAML',
+  loon: 'Loon conf',
+  qx: 'Quantumult X conf',
+};
+const PREVIEW_FILENAME: Record<RuleTarget, string> = {
+  mihomo: 'config.yaml',
+  loon: 'config.lcf',
+  qx: 'config.conf',
+};
 const TOKEN_PLACEHOLDER = '<your api token>';
 /** 链接前缀固定（不可编辑），只有 token 部分允许用户改 */
 const linkPrefix = computed(() => `${location.origin}/${form.value.target}?token=`);
@@ -175,7 +186,10 @@ function badStandard(slug?: string): boolean { return Boolean(slug) && !(props.m
 function badGroup(name?: string): boolean {
   return Boolean(name) && ![...(props.meta.groups ?? []).map((g: any) => g.name), ...form.value.localGroups.map((g: any) => g.name)].includes(name);
 }
-/** 规则行是否会在 Loon 里生成 [Remote Rule]（只有它有 tag 概念） */
+/** 该 target 的远程规则段是否需要名称；Loon 的 [Remote Rule] 与 QX 的 [filter_remote] 都用 tag */
+const needsTag = computed(() => currentTarget.value === 'loon' || currentTarget.value === 'qx');
+
+/** 规则行是否落在远程规则段（只有 Loon / QX 有 tag 概念） */
 function supportsTag(r: any): boolean {
   if (r.kind === 'ruleset') return true;
   if (r.kind === 'direct') return r.type === 'ruleset';
@@ -252,7 +266,7 @@ function addRule(): void {
 function changeType(row: any, type: string): void {
   if (type === 'ruleset') {
     Object.assign(row, { kind: 'ruleset', ruleset: row.value ?? row.ruleset ?? '', policy: row.policy ?? '' });
-    if (currentTarget.value === 'loon' && !row.name) row.name = String(row.ruleset ?? '');
+    if (needsTag.value && !row.name) row.name = String(row.ruleset ?? '');
   } else {
     Object.assign(row, { kind: 'direct', type, value: row.value ?? '', policy: row.policy ?? '' });
     if (!NO_RESOLVE_TYPES.has(type)) row.noResolve = false;
@@ -261,7 +275,7 @@ function changeType(row: any, type: string): void {
 function changeRuleset(row: any, slug: string): void {
   row.ruleset = slug;
   row.value = slug;
-  if (currentTarget.value === 'loon' && !row.name) row.name = slug;
+  if (needsTag.value && !row.name) row.name = slug;
 }
 function dropRule(index: number): void {
   if (dragIndex.value === null) return;
@@ -451,8 +465,10 @@ async function togglePreview(): Promise<void> {
     const text = res.rendered ?? JSON.stringify(res, null, 2);
     emit('preview', {
       text,
-      title: `${form.value.name || '配置'} · ${form.value.target === 'mihomo' ? 'mihomo YAML' : 'Loon conf'}`,
-      filename: form.value.target === 'mihomo' ? 'config.yaml' : 'config.lcf',
+      title: `${form.value.name || '配置'} · ${PREVIEW_TITLE[form.value.target as RuleTarget]}`,
+      filename: PREVIEW_FILENAME[form.value.target as RuleTarget],
+      problems: res.report?.problems ?? [],
+      warnings: res.report?.warnings ?? [],
     });
   } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
 }
@@ -480,7 +496,7 @@ async function requestClose(): Promise<void> {
       <section>
         <div class="two">
           <label>配置名称<input v-model="form.name" /></label>
-          <label>目标<select v-model="form.target"><option>mihomo</option><option>loon</option></select></label>
+          <label>目标<select v-model="form.target"><option>mihomo</option><option>loon</option><option>qx</option></select></label>
         </div>
         <div class="link-row">
           <LinkTokenInput :prefix="linkPrefix" :model-value="linkToken" aria-label="API token" @update:model-value="(v: string) => (linkToken = v)" />
@@ -488,7 +504,7 @@ async function requestClose(): Promise<void> {
         </div>
         <details class="extra-block">
           <summary>节点默认参数</summary>
-          <p class="note">节点自身解析出的字段优先；Loon 默认 udp / block-quic / fast-open / skip-cert-verify=default。</p>
+          <p class="note">节点自身解析出的字段优先；Loon 默认 udp / block-quic / fast-open / skip-cert-verify=default，Quantumult X 无默认值。</p>
           <TargetExtraEditor v-model="form.extra" :target="currentTarget" />
         </details>
       </section>
@@ -501,7 +517,7 @@ async function requestClose(): Promise<void> {
           <h3>base 原文</h3>
           <CopyButton :text="form.base" title="复制 base 原文" />
         </div>
-        <textarea v-model="form.base" class="mono" rows="8" spellcheck="false" placeholder="mihomo YAML 或 Loon conf 原文"></textarea>
+        <textarea v-model="form.base" class="mono" rows="8" spellcheck="false" placeholder="mihomo YAML / Loon conf / Quantumult X conf 原文"></textarea>
       </section>
 
       <div class="divider" />
@@ -623,7 +639,7 @@ async function requestClose(): Promise<void> {
                 />
                 <input
                   v-else v-model="r.name" aria-label="名称" class="mono" placeholder="名称"
-                  :class="{ 'bad-field': currentTarget === 'loon' && supportsTag(r) && !String(r.name ?? '').trim() }"
+                  :class="{ 'bad-field': needsTag && supportsTag(r) && !String(r.name ?? '').trim() }"
                 />
                 <select v-if="r.kind !== 'standard'" :value="r.kind === 'ruleset' ? 'ruleset' : r.type"
                         aria-label="类型" title="规则类型" :class="{ 'bad-field': badType(r) }"

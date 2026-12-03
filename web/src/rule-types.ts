@@ -1,7 +1,12 @@
+import type { Target } from './targets';
+
 /** 配置中的公共类型键与 src/core/render/rule-types.ts 一致；UI 只展示配置文件里的真实名称。 */
-export type RuleTarget = 'mihomo' | 'loon';
+export type RuleTarget = Target;
 const MIHOMO_ONLY = new Set(['geosite', 'process-name']);
 const LOON_ONLY = new Set<string>();
+const QX_ONLY = new Set<string>();
+/** QX 没有的类型：GEOSITE / 进程名 / URL 正则 */
+const QX_UNSUPPORTED = new Set(['geosite', 'process-name', 'url-regex']);
 export const RULE_TYPES = [
   { value: 'ruleset', label: 'RULE-SET' },
   { value: 'domain', label: 'DOMAIN' },
@@ -48,7 +53,8 @@ export function ruleTypesForTarget(target: RuleTarget, includeFinal = false): Ar
   return RULE_TYPES.filter((t) => {
     if (!includeFinal && t.value === 'final') return false;
     if (target === 'loon' && MIHOMO_ONLY.has(t.value)) return false;
-    if (target === 'mihomo' && LOON_ONLY.has(t.value)) return false;
+    if (target === 'qx' && QX_UNSUPPORTED.has(t.value)) return false;
+    if (target === 'mihomo' && (LOON_ONLY.has(t.value) || QX_ONLY.has(t.value))) return false;
     return true;
   }).map((t) => ({ value: t.value, label: ruleTypeLabel(t.value) }));
 }

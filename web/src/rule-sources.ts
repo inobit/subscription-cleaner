@@ -1,4 +1,7 @@
-export type RuleTarget = 'mihomo' | 'loon';
+import type { Target } from './targets';
+
+/** Worker 侧的 Target 别名：沿用旧名字，避免所有引用点一起改 */
+export type RuleTarget = Target;
 
 export interface RuleSourceView {
   url: string;
@@ -22,11 +25,11 @@ export function inferFormat(source: RuleSourceView): string {
   return ['clash-yaml', 'text', 'loon-list', 'mrs', 'lsr'].includes(hint) ? hint : 'unknown';
 }
 
-/** 与 Worker targetFeasible 一致：mrs 只供 mihomo，Loon 需要可转换的文本源 */
+/** 与 Worker targetFeasible 一致：mrs 只供 mihomo、lsr 只供 Loon，QX 只吃文本源 */
 export function rulesetFeasible(ruleset: RuleSetView, target: RuleTarget): boolean {
-  // source.target 只是首选，文本类可互转；mrs 只 mihomo
+  // source.target 只是首选，文本类可互转
   const candidates = ruleset.sources ?? [];
-  return target === 'mihomo'
-    ? candidates.length > 0
-    : candidates.some((s) => inferFormat(s) !== 'mrs');
+  if (target === 'mihomo') return candidates.length > 0;
+  if (target === 'qx') return candidates.some((s) => !['mrs', 'lsr'].includes(inferFormat(s)));
+  return candidates.some((s) => inferFormat(s) !== 'mrs');
 }

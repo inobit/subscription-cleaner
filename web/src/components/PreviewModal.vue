@@ -7,7 +7,9 @@ const props = withDefaults(defineProps<{
   title: string;
   text: string;
   filename?: string;
-}>(), { filename: 'config.yaml' });
+  problems?: string[];
+  warnings?: string[];
+}>(), { filename: 'config.yaml', problems: () => [], warnings: () => [] });
 
 const emit = defineEmits<{ (e: 'close'): void }>();
 
@@ -57,6 +59,20 @@ function download(): void {
           <h2>{{ title }}</h2>
           <button class="icon" title="关闭预览" @click="emit('close')">✕</button>
         </header>
+        <div v-if="problems.length || warnings.length" class="preview-report">
+          <div v-if="problems.length" class="report-block report-bad">
+            <strong>{{ problems.length }} 个问题：导出会被拦截，或将退回上一次成功渲染的版本</strong>
+            <ul class="problems-list">
+              <li v-for="problem in problems" :key="problem">{{ problem }}</li>
+            </ul>
+          </div>
+          <details v-if="warnings.length" class="report-block">
+            <summary>{{ warnings.length }} 条告警（不影响加载，但会改变实际行为）</summary>
+            <ul class="problems-list">
+              <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+            </ul>
+          </details>
+        </div>
         <pre class="result mono">{{ text }}</pre>
         <footer class="preview-foot">
           <button title="复制预览全文" @click="copy">复制</button>

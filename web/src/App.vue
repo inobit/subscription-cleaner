@@ -93,6 +93,8 @@ const previewOpen = ref(false);
 const previewTitle = ref('');
 const previewText = ref('');
 const previewFilename = ref('config.yaml');
+const previewProblems = ref<string[]>([]);
+const previewWarnings = ref<string[]>([]);
 /** 链接与预览原样使用的 token 占位符；用户复制链接后自行替换 */
 const readToken = computed(() => linkToken.value);
 const currentLabel = computed(() => tabs.find((t) => t.key === tab.value)?.label ?? '');
@@ -179,20 +181,28 @@ async function editProfile(name: string): Promise<void> {
   profilesRef.value?.openProfile(name);
 }
 
+/** target → 预览标题与文件名；QX 习惯以 .conf 后缀整份导入 */
+const PREVIEW_TITLE: Record<string, string> = { mihomo: 'mihomo YAML', loon: 'Loon conf', qx: 'Quantumult X conf' };
+const PREVIEW_FILENAME: Record<string, string> = { mihomo: 'config.yaml', loon: 'config.lcf', qx: 'config.conf' };
+
 async function previewProfile(profile: any): Promise<void> {
   try {
     const res = await post<any>('/preview', { scope: 'config', target: profile.target, profile, token: currentLinkToken() });
     previewText.value = res.rendered ?? JSON.stringify(res, null, 2);
-    previewTitle.value = `${profile.name} · ${profile.target === 'mihomo' ? 'mihomo YAML' : 'Loon conf'}`;
-    previewFilename.value = profile.target === 'mihomo' ? 'config.yaml' : 'config.lcf';
+    previewTitle.value = `${profile.name} · ${PREVIEW_TITLE[profile.target] ?? profile.target}`;
+    previewFilename.value = PREVIEW_FILENAME[profile.target] ?? 'config.txt';
+    previewProblems.value = res.report?.problems ?? [];
+    previewWarnings.value = res.report?.warnings ?? [];
     previewOpen.value = true;
   } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
 }
 
-function showPreview(payload: { text: string; title: string; filename: string }): void {
+function showPreview(payload: { text: string; title: string; filename: string; problems?: string[]; warnings?: string[] }): void {
   previewText.value = payload.text;
   previewTitle.value = payload.title;
   previewFilename.value = payload.filename;
+  previewProblems.value = payload.problems ?? [];
+  previewWarnings.value = payload.warnings ?? [];
   previewOpen.value = true;
 }
 </script>
@@ -206,7 +216,10 @@ function showPreview(payload: { text: string; title: string; filename: string })
     </ul>
   </SheetDialog>
 
-  <PreviewModal :open="previewOpen" :title="previewTitle" :text="previewText" :filename="previewFilename" @close="previewOpen = false" />
+  <PreviewModal
+    :open="previewOpen" :title="previewTitle" :text="previewText" :filename="previewFilename"
+    :problems="previewProblems" :warnings="previewWarnings" @close="previewOpen = false"
+  />
 
   <LoadingBlock v-if="booting" full label="正在加载…" />
 
