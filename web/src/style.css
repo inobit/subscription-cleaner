@@ -215,6 +215,32 @@ label.inline input, .check input { width: auto; margin: 0; }
 }
 .entity-row:hover { background: var(--btn-bg); }
 .entity-row.selected { border-color: var(--accent-text); background: var(--accent); box-shadow: inset 3px 0 0 var(--accent-text); }
+/* 列表选中行：与抽屉解耦，关掉编辑抽屉后仍然标出当前行 */
+.entity-row.active { border-color: var(--accent-text); background: var(--accent); box-shadow: inset 3px 0 0 var(--accent-text); }
+/* 选中行后浮出的上移 / 下移工具条：桌面贴在选中行右端（位置由 JS 算），移动端收到底部导航上方 */
+.move-toolbar {
+  position: fixed; z-index: 30; right: var(--toolbar-right, 18px); top: var(--toolbar-top, 50%); transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .13);
+}
+.move-toolbar .move-label {
+  max-width: 88px; font-size: 11px; line-height: 1.3; color: var(--muted); text-align: center;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.move-btn { width: 34px; height: 30px; padding: 0; display: grid; place-items: center; }
+.move-btn.down svg { transform: rotate(180deg); }
+.move-btn.close { font-size: 13px; color: var(--muted); }
+/* 移动端：工具条挪到底部导航上方，横向排列 */
+@media (max-width: 899px) {
+  .move-toolbar {
+    left: 50%; right: auto; top: auto; transform: translateX(-50%);
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    flex-direction: row; padding: 6px 8px;
+  }
+  .move-toolbar .move-label { max-width: 32vw; -webkit-line-clamp: 1; }
+  .move-btn { width: 40px; height: 36px; }
+}
 .entity-row .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .entity-row .title { font-weight: 600; }
 .entity-row .summary { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }

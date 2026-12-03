@@ -41,7 +41,9 @@ export class D1ConfigStore {
     const [groups, rulesets, rules, profiles] = await Promise.all([
       this.db.prepare('SELECT data FROM groups').all<{ data: string }>(),
       this.db.prepare('SELECT data FROM rulesets').all<{ data: string }>(),
-      this.db.prepare('SELECT data FROM rules').all<{ data: string }>(),
+      // rules 表没有排序列：顺序由 saveMeta 的 DELETE + 按数组顺序批量 INSERT 决定，
+      // 这里显式按 rowid 取，保证规则列表的上下移动刷新后仍然有序
+      this.db.prepare('SELECT data FROM rules ORDER BY rowid').all<{ data: string }>(),
       this.db.prepare('SELECT data FROM profiles').all<{ data: string }>(),
     ]);
     if (!groups.results.length && !rulesets.results.length && !rules.results.length && !profiles.results.length) return null;

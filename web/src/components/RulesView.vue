@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import EntityList from './EntityList.vue';
+import MoveToolbar from './MoveToolbar.vue';
 import { RULE_TYPES, ruleTypeLabel, ruleTypeName } from '../rule-types';
 import { policyOptions } from '../policies';
 import { withStaleOption } from '../reference-options';
 import { askConfirm, toast } from '../notify';
 import { hasIssue, statusOf, type ImpactMap } from '../impact';
 import { targetBadges } from '../badges';
+import { moveInArray } from '../list-order';
 import { policyTargets, rulesetTargetList, standardRuleTargets, typeTargets } from '../targets';
 
 const props = defineProps<{
   meta: any;
-  save: (meta: any) => Promise<void>;
+  save: (meta: any, options?: { silent?: boolean }) => Promise<void>;
   impact?: ImpactMap;
 }>();
 
@@ -21,6 +23,10 @@ const form = reactive(blank());
 const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
 const open = ref(false);
+const listRef = ref<InstanceType<typeof EntityList> | null>(null);
+/** 列表选中行：独立于抽屉（关掉抽屉仍保留选中与排序按钮） */
+const activeKey = ref<string | null>(null);
+const moving = ref(false);
 
 const items = computed(() => (props.meta.rules ?? []).map((r: any) => {
   const state = statusOf(props.impact, 'rule', r.slug);
@@ -36,6 +42,41 @@ const items = computed(() => (props.meta.rules ?? []).map((r: any) => {
   };
 }));
 const dirty = computed(() => JSON.stringify(form) !== snapshot.value);
+
+const ruleKeys = computed<string[]>(() => (props.meta.rules ?? []).map((r: any) => String(r.slug)));
+const activeIndex = computed(() => (activeKey.value === null ? -1 : ruleKeys.value.indexOf(activeKey.value)));
+const canUp = computed(() => activeIndex.value > 0);
+const canDown = computed(() => activeIndex.value >= 0 && activeIndex.value < ruleKeys.value.length - 1);
+const activeLabel = computed(() => {
+  const rule = (props.meta.rules ?? []).find((r: any) => String(r.slug) === activeKey.value);
+  return rule ? String(rule.name || rule.slug) : '';
+});
+
+/** 浮动工具条的纵向位置：跟着选中行走，滚动 / 窗口尺寸变化时重算 */
+const toolbarTop = ref<number | null>(null);
+/** 工具条水平位置：贴住内容列的右边缘（宽屏下右侧还有记录栏） */
+const toolbarRight = ref<number | null>(null);
+function syncToolbarTop(): void {
+  if (!activeKey.value) { toolbarTop.value = null; toolbarRight.value = null; return; }
+  const row = document.querySelector<HTMLElement>(`.entity-list .entity-row[data-key="${CSS.escape(activeKey.value)}"]`);
+  if (!row) return;
+  const rect = row.getBoundingClientRect();
+  const center = rect.top + rect.height / 2;
+  const min = 200;
+  const max = window.innerHeight - 120;
+  toolbarTop.value = Math.round(Math.min(Math.max(center, min), Math.max(min, max)));
+  toolbarRight.value = Math.max(12, Math.round(window.innerWidth - rect.right));
+}
+
+watch(activeKey, async () => { await nextTick(); syncToolbarTop(); });
+onMounted(() => {
+  window.addEventListener('scroll', syncToolbarTop, { passive: true });
+  window.addEventListener('resize', syncToolbarTop);
+});
+onUnmounted(() => {
+  window.removeEventListener('scroll', syncToolbarTop);
+  window.removeEventListener('resize', syncToolbarTop);
+});
 
 /** 级联：类型决定候选 target，规则集与策略只能从交集里选 */
 const typeScope = computed(() => typeTargets(form.type));
@@ -83,6 +124,7 @@ function create(): void {
 function select(key: string): void {
   const rule = (props.meta.rules ?? []).find((r: any) => r.slug === key);
   if (!rule) return;
+  activeKey.value = key;
   editing.value = key;
   fill(rule);
   open.value = true;
@@ -90,6 +132,29 @@ function select(key: string): void {
 function close(): void {
   open.value = false;
   editing.value = null;
+}
+function deselect(): void { activeKey.value = null; }
+
+/**
+ * 上下移动选中的规则：整份 meta 重存（rules 落库顺序即数组顺序），保存后滚回选中行
+ * 重排不改任何实体内容，因此静默保存，不弹「已保存 / 没有待校验」的提示
+ */
+async function move(delta: -1 | 1): Promise<void> {
+  const index = activeIndex.value;
+  const target = index + delta;
+  const key = activeKey.value;
+  if (!key || index < 0 || target < 0 || target >= ruleKeys.value.length || moving.value) return;
+  moving.value = true;
+  try {
+    const next = JSON.parse(JSON.stringify(props.meta));
+    const rules = moveInArray(next.rules as any[], index, delta);
+    if (!rules) return;
+    next.rules = rules;
+    await props.save(next, { silent: true });
+    await listRef.value?.scrollToKey(key);
+  } catch { /* 错误已由父级 toast 提示 */ } finally {
+    moving.value = false;
+  }
 }
 
 async function save(): Promise<void> {
@@ -116,13 +181,23 @@ async function remove(): Promise<void> {
     next.rules = (next.rules ?? []).filter((r: any) => r.slug !== editing.value);
     await props.save(next);
     toast.info('标准规则已删除');
+    if (activeKey.value === editing.value) activeKey.value = null;
     close();
   } catch { /* 错误已由父级 toast 提示 */ }
 }
 </script>
 
 <template>
-  <EntityList title="标准规则库" :items="items" :selected="editing" create-label="新增标准规则" @select="select" @create="create" />
+  <EntityList
+    ref="listRef" title="标准规则库" :items="items"
+    :selected="editing" :active-key="activeKey"
+    create-label="新增标准规则" @select="select" @create="create"
+  />
+  <MoveToolbar
+    v-if="activeKey" :label="activeLabel" :busy="moving" :top="toolbarTop" :right="toolbarRight"
+    :can-up="canUp" :can-down="canDown"
+    @up="move(-1)" @down="move(1)" @close="deselect"
+  />
   <EntityDrawer
     :open="open" :title="editing ? `编辑 ${editing}` : '新增标准规则'"
     :dirty="dirty" :delete-label="editing ? '标准规则' : ''"
