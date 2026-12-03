@@ -215,8 +215,8 @@ label.inline input, .check input { width: auto; margin: 0; }
 }
 .entity-row:hover { background: var(--btn-bg); }
 .entity-row.selected { border-color: var(--accent-text); background: var(--accent); box-shadow: inset 3px 0 0 var(--accent-text); }
-/* 规则列表选中行：只改边框颜色，行内输入框保持原底色 */
-.edit-row.active { border-color: var(--accent-text); }
+/* 规则列表选中行：和节点 / 标准规则同样用边框 + 左侧竖条，只是不改底色 */
+.edit-row.active { border-color: var(--accent-text); box-shadow: inset 3px 0 0 var(--accent-text); }
 /* 选中后浮出的两个按钮：桌面贴选中行右端（位置由 JS 算），移动端落到底部导航上方；
    容器只负责定位，不套卡片，按钮自己带底和阴影 */
 .move-toolbar {
@@ -286,6 +286,8 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .node-rows { display: flex; flex-direction: column; gap: 6px; }
 .node-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
 .node-row.disabled { opacity: .55; }
+/* 选中节点：与标准规则列表一致的边框 / 底色 / 左侧竖条 */
+.node-row.selected { border-color: var(--accent-text); background: var(--accent); box-shadow: inset 3px 0 0 var(--accent-text); }
 /* 只在能 hover 的设备上变色：触屏滑动也会触发 hover，窄屏与触屏统一退回卡片底色 */
 .node-row:hover { background: var(--btn-bg); }
 @media (hover: none), (max-width: 899px) {
@@ -588,6 +590,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   /* 节点行内边距 10/12，删除按钮跟随内边距，避免露出红边 */
   /* 节点行更矮：按钮收窄，内边距跟随行 padding */
   .node-row > .swipe-delete { top: 10px; right: 12px; bottom: 10px; width: 34px; }
+  .node-row.selected .swipe-target { background: var(--accent); }
   /* 策略组成员行同样偏矮，用和规则列表近似的宽高比 */
   .member-row > .swipe-delete { width: 34px; }
   .member-row.open .swipe-target { margin-right: 42px; width: calc(100% - 42px); }

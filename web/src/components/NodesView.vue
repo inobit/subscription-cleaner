@@ -177,6 +177,11 @@ function openNode(node: StoredNode | null): void {
   editingNode.value = node;
   nodeOpen.value = true;
 }
+/** 关掉编辑抽屉同时清掉选中态，和标准规则列表的行为一致 */
+function closeNode(): void {
+  nodeOpen.value = false;
+  editingNode.value = null;
+}
 
 function openSource(tag: string): void {
   editingSource.value = sources.value.find((s) => s.tag === tag) ?? null;
@@ -269,7 +274,11 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
         <div class="node-rows">
           <div
             v-for="node in group.nodes" :key="node.id"
-            class="node-row swipe-row" :class="{ disabled: !node.enabled, open: swipeOpen === `node-${node.id}` }"
+            class="node-row swipe-row"
+            :class="{
+              disabled: !node.enabled, open: swipeOpen === `node-${node.id}`,
+              selected: editingNode?.id === node.id,
+            }"
             role="button" tabindex="0"
             @click="openNode(node)" @keydown.enter="openNode(node)"
             @touchstart="onTouchStart(`node-${node.id}`, $event)"
@@ -307,7 +316,7 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
   <NodeEditor
     :open="nodeOpen" :node-id="editingNode?.id ?? null" :node="editingNode?.data ?? null"
     :source-label="editingNode?.sourceTag ? `来自 ${editingNode.sourceTag}` : ''"
-    @close="nodeOpen = false" @saved="load(false)" @deleted="removeNode(editingNode!)"
+    @close="closeNode" @saved="load(false)" @deleted="removeNode(editingNode!)"
   />
 
   <SourceEditor
