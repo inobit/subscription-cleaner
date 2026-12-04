@@ -23,7 +23,7 @@ const theme = computed(() => {
 
 <template>
   <div class="loading-block" :class="{ full, fill }" role="status" :aria-label="label || '加载中'">
-    <div class="loading-logo" :style="{ width: `${props.size + 16}px`, height: `${props.size + 16}px` }">
+    <div class="loading-logo" :style="{ width: `${props.size}px`, height: `${props.size}px` }">
       <svg class="loading-ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle cx="50" cy="50" r="44" />
       </svg>
