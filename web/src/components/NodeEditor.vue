@@ -395,7 +395,7 @@ async function save(): Promise<void> {
           <option v-for="option in frontOptions" :key="option" :value="option">{{ option }}</option>
         </select>
       </label>
-      <p class="note">只能选另一个节点：客户端 → 前置节点 → 本节点 → 目标；mihomo 生成 dialer-proxy，Loon 生成 [Proxy Chain]。</p>
+      <p class="field-note">只能选另一个节点：客户端 → 前置节点 → 本节点 → 目标；mihomo 生成 dialer-proxy，Loon 生成 [Proxy Chain]，Quantumult X 不支持链式代理、该字段会被忽略。</p>
 
       <template v-if="form.type === 'vless'">
         <label>uuid<input v-model="form.uuid" class="mono" /></label>

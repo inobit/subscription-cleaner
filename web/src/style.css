@@ -368,6 +368,9 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 /* hover 不改变开关颜色，只有开/关状态决定颜色 */
 .switch:hover:not(:disabled) { background: var(--btn-hover); }
 .switch.on:hover:not(:disabled) { background: #34c759; }
+.note { font-size: 12px; color: var(--muted); margin: 6px 0; padding-left: 10px; }
+/* 字段下方的小字补充说明：与上面的 label / input 左对齐，不缩进 */
+.field-note { font-size: 12px; color: var(--muted); margin: 4px 0 0; padding-left: 10px; }
 .note.bad-field-text { color: var(--color-error); }
 .note code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .source-list { display: flex; flex-direction: column; gap: 8px; }
