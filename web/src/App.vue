@@ -59,13 +59,12 @@ const primaryTabs: TabKey[] = ['overview', 'profiles', 'groups', 'proxies'];
 
 const theme = ref<'dark' | 'light'>((localStorage.getItem('ui-theme') as 'dark' | 'light') || 'light');
 
-/** 图标包分浅色/深色两套，随主题切换 favicon 与 iOS 添加到主屏图标 */
+/** favicon 只有一套（图标本身明暗自适应），iOS 添加到主屏图标仍随主题切换 */
 function applyThemeIcons(value: 'dark' | 'light'): void {
   const setHref = (kind: string, href: string): void => {
     const link = document.querySelector<HTMLLinkElement>(`link[data-icon="${kind}"]`);
     if (link) link.href = href;
   };
-  setHref('favicon', `/favicon-${value}.ico`);
   setHref('apple-touch', `/apple-touch-icon-${value}.png`);
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) meta.content = value === 'dark' ? '#12151b' : '#f4f4f4';
