@@ -23,7 +23,7 @@ const GROUP_TYPES: Record<string, string> = {
 };
 
 /** [server_local] 支持的协议键 */
-const QX_SERVER_KEYS = new Set(['shadowsocks', 'vmess', 'vless', 'trojan', 'http', 'socks5']);
+const QX_SERVER_KEYS = new Set(['shadowsocks', 'vmess', 'vless', 'trojan', 'http', 'socks5', 'hysteria2']);
 const QX_POLICY_TYPES = new Set(['static', 'url-latency-benchmark', 'available', 'round-robin', 'dest-hash', 'ssid']);
 const QX_FILTER_TYPES = new Set(['host', 'host-suffix', 'host-keyword', 'host-wildcard', 'user-agent', 'ip-cidr', 'ip6-cidr', 'ip-asn', 'geoip', 'final']);
 /** QX 的三个内置策略全小写；proxy 是 QX 伪策略（首页手动选中的节点） */
@@ -55,6 +55,24 @@ function emitQxPassthrough(node: ProxyNode, reason: string): QxProxyLine {
   const head = `${String(node.type)}=${String(node.server ?? '')}:${String(node.port ?? '')}`;
   const params = [...flatParams(node), `tag=${name}`];
   return { line: `;${head}, ${params.join(', ')}   ; ${reason}`, emitted: false };
+}
+
+/**
+ * QX 的端口跳跃写法：`port-hopping=443,5000-6000`（逗号/分号分隔，非端口项丢弃）
+ */
+function hoppedPorts(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .split(/[,;/]/)
+    .map((item) => item.trim())
+    .filter((item) => /^\d+(?:-\d+)?$/.test(item))
+    .join(',');
+}
+
+/** QX 的带宽参数只收纯数字 Mbps；带单位的值跳过，避免写出它解析不了的内容 */
+function bandwidthMbps(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  return /^\d+(?:\.\d+)?$/.test(raw) ? raw : '';
 }
 
 /** ss 的 plugin 映射到 QX 的 obfs 家族；QX 表达不了的 plugin 返回 null */
@@ -127,8 +145,8 @@ export function emitQxProxy(node: ProxyNode, extra: Record<string, ExtraValue> =
   if (!server || !Number.isInteger(port)) throw new Error(`节点 ${name} 缺少 server/port`);
   const type = String(node.type ?? '').toLowerCase();
 
-  const tagged = (parts: string[]): QxProxyLine => {
-    appendNodeExtra(parts, extra);
+  const tagged = (parts: string[], nodeExtra: Record<string, ExtraValue> = extra): QxProxyLine => {
+    appendNodeExtra(parts, nodeExtra);
     parts.push(`tag=${name}`);
     return { line: parts.join(', '), emitted: true };
   };
@@ -196,6 +214,37 @@ export function emitQxProxy(node: ProxyNode, extra: Record<string, ExtraValue> =
       return passthrough(`QX 不支持 trojan 的该传输方式（network=${network}），已原样保留`);
     }
     return tagged([head('trojan'), ...params, ...relayParams()]);
+  }
+
+  if (type === 'hysteria2' || type === 'hy2') {
+    const password = String(node.password ?? '');
+    if (!password) throw new Error(`Hysteria2 节点 ${name} 缺少 password`);
+    // QX 的 Hysteria2 行：TLS 恒开（不写 over-tls），Salamander 混淆只写 salamander-password（不写 obfs=）
+    const params: string[] = [`password=${password}`];
+    const sni = String(node.servername ?? node.sni ?? '');
+    if (sni) params.push(`tls-host=${sni}`);
+    // QX 的 hy2 只有内建 h3 ALPN，自定义 ALPN 表达不了：有额外值就整节点落注释，不静默丢
+    const alpn = Array.isArray(node.alpn) ? node.alpn.map((item) => String(item)) : [];
+    const extraAlpn = alpn.filter((item) => item.toLowerCase() !== 'h3');
+    if (extraAlpn.length) {
+      return passthrough(`QX 的 Hysteria2 不支持自定义 ALPN（${extraAlpn.join(', ')}），已原样保留`);
+    }
+    const obfs = String(node.obfs ?? '').toLowerCase();
+    if (obfs && obfs !== 'salamander') {
+      return passthrough(`QX 的 Hysteria2 只支持 Salamander 混淆（当前 ${String(node.obfs)}），已原样保留`);
+    }
+    const obfsPassword = String(node['obfs-password'] ?? '');
+    if (obfsPassword) params.push(`salamander-password=${obfsPassword}`);
+    const ports = hoppedPorts(node.ports);
+    if (ports) params.push(`port-hopping=${ports}`);
+    const down = bandwidthMbps(node.down);
+    if (down) params.push(`download-bandwidth=${down}`);
+    // hysteria2 URI 的 pinSHA256 是证书指纹，对应 QX 的 tls-cert-sha256
+    const pin = String(node.fingerprint ?? '');
+    if (/^[0-9a-f]{64}$/i.test(pin)) params.push(`tls-cert-sha256=${pin}`);
+    // fast-open 是 TCP 参数，QX 的 hysteria2 行没有它：不从配置级 extra 追加
+    const hy2Extra = Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'fast-open'));
+    return tagged([head('hysteria2'), ...params, ...relayParams()], hy2Extra);
   }
 
   if (type === 'http' || type === 'socks5') {

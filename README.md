@@ -25,7 +25,7 @@
 - 规则集惰性服务：`/rules/<slug>.(yaml|list|qx|mrs|lsr)`，按目标能力自动转换（行级互转、mrs 二进制直供），缓存键含源指纹，改源即失效
 - 三端渲染：同一份配置按 target 输出 mihomo YAML、Loon conf 与 Quantumult X conf，规则类型与策略名自动映射（`MATCH` / `FINAL` / `final` 固定末尾）
 - no-resolve：配置规则行与标准规则均可开关；Loon / QX 侧通过 `?nr=1` 下发内容变体实现
-- Quantumult X：节点内嵌 `[server_local]`、策略组展开到 `[policy]`、规则集走 `[filter_remote]`；QX 不支持的节点（如 hysteria2）以注释行原样保留并提示，不影响整份配置加载
+- Quantumult X：节点内嵌 `[server_local]`、策略组展开到 `[policy]`、规则集走 `[filter_remote]`；QX 不支持的节点（如 tuic）以注释行原样保留并提示，不影响整份配置加载；Hysteria 2 需 Quantumult X 1.9.0（build 965+）
 - 管理界面：Vue 单页，移动端优先，全中文；主题浅色/深色
 
 ## 快速开始

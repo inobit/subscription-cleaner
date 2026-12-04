@@ -431,7 +431,7 @@ export function createAdminRouter(): Hono {
     const visible = target === 'loon'
       ? nodes.filter((n) => ['vless', 'hysteria2', 'hy2'].includes(String(n.type).toLowerCase()))
       : target === 'qx'
-        ? nodes.filter((n) => ['ss', 'shadowsocks', 'vmess', 'vless', 'trojan', 'http', 'socks5'].includes(String(n.type).toLowerCase()))
+        ? nodes.filter((n) => ['ss', 'shadowsocks', 'vmess', 'vless', 'trojan', 'http', 'socks5', 'hysteria2', 'hy2'].includes(String(n.type).toLowerCase()))
         : nodes;
     return c.json({ names: visible.map((n) => n.name) });
   });

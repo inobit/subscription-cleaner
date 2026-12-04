@@ -85,6 +85,16 @@ const trojanWs: ProxyNode = {
 };
 
 const hy2 = mockNodes[0];
+/** QX 仍不支持的协议，用来验证「不支持节点的剔除」机制 */
+const tuic: ProxyNode = {
+  name: 'tuic-unsupported',
+  type: 'tuic',
+  server: 'tuic.example.com',
+  port: 443,
+  uuid: UUID,
+  password: 'pwd',
+  udp: true,
+};
 
 const meta: Meta = {
   groups: [
@@ -148,12 +158,53 @@ describe('QX 节点行字段映射', () => {
     expect(line).toContain('tls-verification=false');
   });
 
-  it('hy2 节点落成注释行，且标记为未发射', () => {
+  it('hysteria2 节点发射成 QX 1.9.0 的 hysteria2 行（TLS 恒开、Salamander 专用字段）', () => {
     const result = emitQxProxy(hy2);
+    expect(result.emitted).toBe(true);
+    expect(result.line).toBe(
+      'hysteria2=hy2.example.com:443, password=MOCK_PASSWORD, tls-host=hy2.example.com, '
+      + 'download-bandwidth=50, udp-relay=true, tls-verification=false, tag=mine-hy2',
+    );
+  });
+
+  it('hysteria2 的 Salamander 混淆与端口跳跃按 QX 字段映射', () => {
+    const line = emitQxProxy({
+      ...hy2,
+      up: undefined,
+      down: undefined,
+      'skip-cert-verify': undefined,
+      obfs: 'salamander',
+      'obfs-password': 'obfs-key',
+      ports: '443,5000-6000',
+    }).line;
+    expect(line).toContain('salamander-password=obfs-key');
+    expect(line).toContain('port-hopping=443,5000-6000');
+    expect(line).toContain('udp-relay=true');
+    expect(line).not.toContain('tls-verification');
+  });
+
+  it('hysteria2：pinSHA256 映射成 tls-cert-sha256，h3 ALPN 不输出，fast-open 不追加', () => {
+    const pin = 'a'.repeat(64);
+    const line = render([{ ...hy2, fingerprint: pin, alpn: ['h3'] }], profile({ extra: { qx: { 'fast-open': 'false' } } })).text;
+    expect(line).toContain(`tls-cert-sha256=${pin}`);
+    expect(line).not.toContain('alpn');
+    expect(line).not.toContain('fast-open');
+  });
+
+  it('hysteria2 带非 h3 ALPN 时落注释行：QX 只有内建 h3', () => {
+    const result = emitQxProxy({ ...hy2, alpn: ['h2', 'h3'] });
     expect(result.emitted).toBe(false);
-    expect(result.line.startsWith(';hysteria2=hy2.example.com:443, ')).toBe(true);
-    expect(result.line).toContain('tag=mine-hy2');
-    expect(result.line).toContain('QX 不支持 hysteria2，已原样保留');
+    expect(result.line).toContain('不支持自定义 ALPN（h2）');
+  });
+
+  it('非 Salamander 混淆（如 gecko）落注释行，不猜参数', () => {
+    const result = emitQxProxy({ ...hy2, obfs: 'gecko', 'obfs-password': 'k' });
+    expect(result.emitted).toBe(false);
+    expect(result.line).toContain('只支持 Salamander 混淆');
+  });
+
+  it('hysteria2 缺 password 直接抛错', () => {
+    expect(() => emitQxProxy({ ...hy2, password: undefined })).toThrow(/Hysteria2 节点 mine-hy2 缺少 password/);
   });
 
   it('vmess + http 混淆 + tls 落注释行：QX 没有「TLS + obfs=http」组合', () => {
@@ -184,33 +235,41 @@ describe('QX 节点行字段映射', () => {
 });
 
 describe('QX 整份配置', () => {
-  it('hy2 节点只产生注释行与一条 warning，不阻断渲染', () => {
+  it('hysteria2 节点直接发射，不产生注释行或告警', () => {
     const { text, report } = render([hy2], profile());
     expect(report.problems).toEqual([]);
-    expect(report.warnings.filter((w) => w.includes('不受支持'))).toHaveLength(1);
-    expect(text).toContain(';hysteria2=hy2.example.com:443');
+    expect(report.warnings).toEqual([]);
+    expect(text).toContain('hysteria2=hy2.example.com:443, password=MOCK_PASSWORD');
     expect(validateQuantumultXConfig(text)).toEqual([]);
   });
 
-  it('组里引用 hy2 节点时剔除成员并提示，组不空则无 problem', () => {
+  it('QX 仍不支持的协议（tuic）落注释行 + 一条 warning，不阻断渲染', () => {
+    const { text, report } = render([tuic], profile());
+    expect(report.problems).toEqual([]);
+    expect(report.warnings.filter((w) => w.includes('不受支持'))).toHaveLength(1);
+    expect(text).toContain(';tuic=tuic.example.com:443');
+    expect(validateQuantumultXConfig(text)).toEqual([]);
+  });
+
+  it('组里引用不支持协议的节点时剔除成员并提示，组不空则无 problem', () => {
     const m: Meta = {
       ...meta,
-      groups: [{ name: 'MIX', type: 'select', members: [{ node: 'mine-hy2' }, { node: 'ss-obfs' }] }],
+      groups: [{ name: 'MIX', type: 'select', members: [{ node: 'tuic-unsupported' }, { node: 'ss-obfs' }] }],
     };
-    const { text, report } = render([hy2, ss], profile({ groups: [{ group: 'MIX' }] }), m);
+    const { text, report } = render([tuic, ss], profile({ groups: [{ group: 'MIX' }] }), m);
     expect(report.problems).toEqual([]);
-    expect(report.warnings.some((w) => w.includes('组 MIX 的成员 mine-hy2') && w.includes('已剔除'))).toBe(true);
+    expect(report.warnings.some((w) => w.includes('组 MIX 的成员 tuic-unsupported') && w.includes('已剔除'))).toBe(true);
     expect(text).toContain('static=MIX, ss-obfs');
-    expect(text).not.toContain('MIX, mine-hy2');
+    expect(text).not.toContain('MIX, tuic-unsupported');
   });
 
   it('组内成员全被剔除时报 problem', () => {
     const m: Meta = {
       ...meta,
-      groups: [{ name: 'ONLYHY2', type: 'select', members: [{ node: 'mine-hy2' }] }],
+      groups: [{ name: 'ONLYTUic', type: 'select', members: [{ node: 'tuic-unsupported' }] }],
     };
-    const { report } = render([hy2], profile({ groups: [{ group: 'ONLYHY2' }] }), m);
-    expect(report.problems.some((p) => p.includes('ONLYHY2') && p.includes('为空'))).toBe(true);
+    const { report } = render([tuic], profile({ groups: [{ group: 'ONLYTUic' }] }), m);
+    expect(report.problems.some((p) => p.includes('ONLYTUic') && p.includes('为空'))).toBe(true);
   });
 
   it('[policy] 三种组类型映射，且组上没有 url 参数', () => {
@@ -307,15 +366,15 @@ describe('QX 整份配置', () => {
 });
 
 describe('QX base 与配置级策略组', () => {
-  it('localGroups 的 filter 成员含 hy2：组员剔除 + 组级/节点级提示，成品仍可校验', () => {
+  it('localGroups 的 filter 成员含不支持协议的节点：组员剔除 + 组级/节点级提示，成品仍可校验', () => {
     const localGroups: GroupMeta[] = [
-      { name: 'MIX', type: 'select', members: [{ filter: { include: 'hy' } }, { node: 'ss-obfs' }] },
+      { name: 'MIX', type: 'select', members: [{ filter: { include: 'tuic' } }, { node: 'ss-obfs' }] },
       { name: 'OUTER', type: 'select', members: [{ group: 'MIX' }] },
     ];
-    const { text, report } = render([hy2, ss], profile({ localGroups }));
+    const { text, report } = render([tuic, ss], profile({ localGroups }));
     expect(report.problems).toEqual([]);
-    expect(report.warnings.some((w) => w.includes('节点 mine-hy2') && w.includes('不受支持'))).toBe(true);
-    expect(report.warnings.some((w) => w.includes('组 MIX 的成员 mine-hy2') && w.includes('已剔除'))).toBe(true);
+    expect(report.warnings.some((w) => w.includes('节点 tuic-unsupported') && w.includes('不受支持'))).toBe(true);
+    expect(report.warnings.some((w) => w.includes('组 MIX 的成员 tuic-unsupported') && w.includes('已剔除'))).toBe(true);
     expect(text).toContain('static=MIX, ss-obfs');
     expect(text).toContain('static=OUTER, MIX');
     expect(validateQuantumultXConfig(text)).toEqual([]);
