@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { adminAuthMiddleware, csrfToken, sha256Hex, signSession } from '../middleware/admin-auth.ts';
+import { adminAuthMiddleware, authCookies, csrfToken, sha256Hex, signSession, SESSION_TTL_MS } from '../middleware/admin-auth.ts';
 import { D1ConfigStore } from '../storage/d1-config.ts';
 import { safeEqual } from '../middleware/auth-worker.ts';
 import { expandFilter } from '../core/render/groups.ts';
@@ -41,8 +41,6 @@ const PREVIEW_RENDERERS: Record<Target, (options: RenderOptions) => Rendered> = 
   qx: (options) => withSectionCheck(renderQuantumultX(options), validateQuantumultXConfig),
 };
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-
 /** 管理界面提供的固定有效期选项；null 表示永不过期 */
 const TOKEN_LIFETIMES: Record<string, number | null> = {
   '1h': 60 * 60 * 1000,
@@ -67,10 +65,6 @@ function newTokenPlaintext(): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function cookieOptions(secure: boolean, maxAge: number): string {
-  return `Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
-}
-
 export function createAdminRouter(): Hono {
   const router = new Hono();
 
@@ -83,11 +77,10 @@ export function createAdminRouter(): Hono {
       return c.json({ error: '密码错误' }, 401);
     }
     const secure = publicOrigin(c).startsWith('https://');
-    const expires = Date.now() + SESSION_TTL_MS;
-    const session = await signSession(env.SESSION_SECRET, expires);
+    const now = Date.now();
+    const session = await signSession(env.SESSION_SECRET, { expiresAt: now + SESSION_TTL_MS, issuedAt: now });
     const csrf = csrfToken();
-    c.res.headers.append('Set-Cookie', `session=${session}; ${cookieOptions(secure, SESSION_TTL_MS / 1000)}`);
-    c.res.headers.append('Set-Cookie', `csrf=${csrf}; Path=/; Max-Age=${SESSION_TTL_MS / 1000}; SameSite=Strict${secure ? '; Secure' : ''}`);
+    for (const cookie of authCookies(secure, session, csrf)) c.header('Set-Cookie', cookie, { append: true });
     return c.json({ ok: true, csrf });
   });
 

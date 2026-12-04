@@ -37,7 +37,7 @@ npx wrangler tail subscription-cleaner   # 实时日志
 
 ## 认证
 
-- 管理界面：`ADMIN_PASSWORD` 登录 → 签名 Cookie（`SESSION_SECRET` 做 HMAC）+ CSRF + Origin 校验
+- 管理界面：`ADMIN_PASSWORD` 登录 → 签名 Cookie（`SESSION_SECRET` 做 HMAC）+ CSRF + Origin 校验；会话闲置 24h 失效、登录起 7 天绝对上限（剩余不足 23.5h 时重签 session 并顺延 csrf，`issuedAt` 不随续期变化）
 - 读接口（`/mihomo`、`/loon`、`/subscription`、`/rules/*`）：D1 里的 API token（`Authorization: Bearer` 或 `?token=`），服务端只存 hash
 - 读接口只认 D1 里的 API token，认证为常量时间比较
 

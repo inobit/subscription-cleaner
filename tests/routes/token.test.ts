@@ -61,7 +61,8 @@ describe('多条 API token 管理接口', () => {
   beforeEach(async () => {
     db = new FakeD1();
     admin = createAdminRouter();
-    const session = await signSession('test-session-secret', Date.now() + 3600_000);
+    const now = Date.now();
+    const session = await signSession('test-session-secret', { expiresAt: now + 3600_000, issuedAt: now });
     headers = { cookie: `session=${session}; csrf=csrf-value`, 'x-csrf-token': 'csrf-value' };
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Hono } from 'hono';
-import { sha256Hex, signSession, adminAuthMiddleware } from '../../src/middleware/admin-auth.ts';
+import { sha256Hex, signSession, adminAuthMiddleware, SESSION_TTL_MS, SESSION_MAX_MS } from '../../src/middleware/admin-auth.ts';
 
 const SECRET = 'test-session-secret';
 
@@ -35,8 +35,9 @@ async function appWith(): Promise<Hono> {
 }
 
 async function headers(): Promise<Record<string, string>> {
+  const now = Date.now();
   return {
-    cookie: `session=${await signSession(SECRET, Date.now() + 3600_000)}; csrf=csrf-value`,
+    cookie: `session=${await signSession(SECRET, { expiresAt: now + 3600_000, issuedAt: now })}; csrf=csrf-value`,
     'x-csrf-token': 'csrf-value',
     'content-type': 'application/json',
   };
@@ -99,6 +100,71 @@ describe('管理 API 同源校验', () => {
       method: 'POST', headers: { ...(await headers()), host: 'public.example.com' }, body: '{}',
     }, envWith(new TokenDB()));
     expect(res.status).toBe(200);
+  });
+});
+
+describe('管理会话滑动续期与 7 天绝对上限', () => {
+  /** issuedAt 固定为 1 小时前，expiresAt 随 remainingMs 变化 */
+  const sessionCookie = async (remainingMs: number, issuedMsAgo = 3_600_000) => {
+    const now = Date.now();
+    return `session=${await signSession(SECRET, { expiresAt: now + remainingMs, issuedAt: now - issuedMsAgo })}; csrf=csrf-value`;
+  };
+
+  it('剩余不足 23.5h 时重签，新过期时间接近 now + 24h', async () => {
+    const app = await appWith();
+    const res = await app.request('/read', { headers: { cookie: await sessionCookie(SESSION_TTL_MS - 3_600_000) } }, envWith(new TokenDB()));
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain(`Max-Age=${SESSION_TTL_MS / 1000}`);
+    expect(setCookie).toContain('csrf=csrf-value');
+    const renewedExpiry = Number(setCookie.match(/session=(\d+)\./)?.[1]);
+    expect(renewedExpiry).toBeGreaterThan(Date.now() + SESSION_TTL_MS - 5_000);
+  });
+
+  it('剩余充足时不下发 Set-Cookie', async () => {
+    const app = await appWith();
+    const res = await app.request('/read', { headers: { cookie: await sessionCookie(SESSION_TTL_MS - 60_000) } }, envWith(new TokenDB()));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('续期保持 issuedAt 不变，新过期时间被夹在 issuedAt + 7d 以内', async () => {
+    const app = await appWith();
+    // 已登录 6.9 天，闲置未到 24h，但绝对上限只剩 0.1 天
+    const res = await app.request('/read', { headers: { cookie: await sessionCookie(5 * 3_600_000, SESSION_MAX_MS - 2.4 * 3_600_000) } }, envWith(new TokenDB()));
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    const renewedExpiry = Number(setCookie.match(/session=(\d+)\./)?.[1]);
+    expect(renewedExpiry).toBeLessThanOrEqual(Date.now() + 2.4 * 3_600_000 + 5_000);
+    expect(setCookie).toContain(`Max-Age=${Math.round(2.4 * 3_600)}`);
+  });
+
+  it('登录超过 7 天即使 cookie 未闲置过期也 401，且不续期', async () => {
+    const app = await appWith();
+    const res = await app.request('/read', { headers: { cookie: await sessionCookie(3_600_000, SESSION_MAX_MS + 60_000) } }, envWith(new TokenDB()));
+    expect(res.status).toBe(401);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('写请求续期后 CSRF 仍可继续使用同一个值', async () => {
+    const app = await appWith();
+    const res = await app.request('/write', { method: 'POST', headers: { ...(await headers()), host: 'public.example.com' }, body: '{}' }, envWith(new TokenDB()));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie') ?? '').toContain('csrf=csrf-value');
+  });
+
+  it('闲置过期（expiresAt 已过）直接 401，不续期', async () => {
+    const app = await appWith();
+    const res = await app.request('/read', { headers: { cookie: await sessionCookie(-1000) } }, envWith(new TokenDB()));
+    expect(res.status).toBe(401);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('旧格式（单时间戳）cookie 失效，需要重新登录', async () => {
+    const app = await appWith();
+    const legacy = `${Date.now() + 3_600_000}.legacy-signature`;
+    const res = await app.request('/read', { headers: { cookie: `session=${legacy}; csrf=csrf-value` } }, envWith(new TokenDB()));
+    expect(res.status).toBe(401);
   });
 });
 

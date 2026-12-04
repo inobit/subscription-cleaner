@@ -1,7 +1,21 @@
 import type { MiddlewareHandler } from 'hono';
 import type { WorkerEnv } from '../config-worker.ts';
+import { publicOrigin } from '../utils/origin.ts';
 
 const encoder = new TextEncoder();
+
+/** 闲置超时：已认证请求会重签，连续 24h 不使用才失效 */
+export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** 绝对上限：登录（issuedAt）起 7 天必须重新认证 */
+export const SESSION_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+/** 剩余不足 TTL 减这么多时才重签，避免每个响应都写 Cookie；闲置失效因此落在 23.5h~24h */
+const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+/** 会话 Cookie 里的两个时间戳：expiresAt 随使用后移，issuedAt 固定为登录时间 */
+export interface SessionState {
+  expiresAt: number;
+  issuedAt: number;
+}
 
 export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
@@ -12,24 +26,31 @@ function toBase64Url(bytes: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signSession(secret: string, expiresAt: number): Promise<string> {
-  const payload = String(expiresAt);
+export async function signSession(secret: string, session: SessionState): Promise<string> {
+  const payload = `${session.expiresAt}.${session.issuedAt}`;
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
   return `${payload}.${toBase64Url(sig)}`;
 }
 
-export async function verifySession(secret: string, value: string | undefined): Promise<boolean> {
-  if (!value) return false;
-  const [payload, sig] = value.split('.');
-  const expiresAt = Number(payload);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return false;
-  const expected = await signSession(secret, expiresAt);
-  const [_, expectedSig] = expected.split('.');
-  if (sig.length !== expectedSig.length) return false;
+/** 校验会话签名、闲置超时与 7 天绝对上限；任何一项不满足都返回 null */
+export async function readSession(secret: string, value: string | undefined): Promise<SessionState | null> {
+  if (!value) return null;
+  const [expires, issued, sig] = value.split('.');
+  if (!sig) return null;
+  const expiresAt = Number(expires);
+  const issuedAt = Number(issued);
+  const now = Date.now();
+  if (!Number.isFinite(expiresAt) || !Number.isFinite(issuedAt)) return null;
+  if (expiresAt <= now) return null;
+  if (issuedAt <= 0 || issuedAt > expiresAt) return null;
+  if (now - issuedAt > SESSION_MAX_MS) return null;
+  const expected = await signSession(secret, { expiresAt, issuedAt });
+  const expectedSig = expected.slice(expected.lastIndexOf('.') + 1);
+  if (sig.length !== expectedSig.length) return null;
   let diff = 0;
   for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
-  return diff === 0;
+  return diff === 0 ? { expiresAt, issuedAt } : null;
 }
 
 export function readCookies(header: string | undefined): Record<string, string> {
@@ -39,6 +60,14 @@ export function readCookies(header: string | undefined): Record<string, string> 
     if (i > 0) result[part.slice(0, i).trim()] = part.slice(i + 1).trim();
   }
   return result;
+}
+
+/** 登录与续期共用的两个 Cookie：session（HttpOnly）+ csrf（前端读出来回传 header） */
+export function authCookies(secure: boolean, session: string, csrf: string, maxAgeSec = SESSION_TTL_MS / 1000): string[] {
+  return [
+    `session=${session}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`,
+    `csrf=${csrf}; Path=/; Max-Age=${maxAgeSec}; SameSite=Strict${secure ? '; Secure' : ''}`,
+  ];
 }
 
 export function csrfToken(): string {
@@ -102,7 +131,8 @@ export const adminAuthMiddleware: MiddlewareHandler = async (c, next) => {
     return undefined;
   }
   const cookies = readCookies(c.req.header('cookie'));
-  if (!(await verifySession(env.SESSION_SECRET, cookies.session))) {
+  const session = await readSession(env.SESSION_SECRET, cookies.session);
+  if (session === null) {
     return c.json({ error: '未登录或会话已过期' }, 401);
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
@@ -118,5 +148,18 @@ export const adminAuthMiddleware: MiddlewareHandler = async (c, next) => {
     }
   }
   await next();
+
+  // 滑动续期：剩余不足 23.5h 才重签，issuedAt 保持不变，所以 7 天绝对上限不受续期影响；
+  // 新过期时间也夹在 issuedAt + 7d 以内，Cookie 自己的 Max-Age 就等于真实失效点
+  const now = Date.now();
+  if (session.expiresAt - now < SESSION_TTL_MS - REFRESH_INTERVAL_MS) {
+    const expiresAt = Math.min(now + SESSION_TTL_MS, session.issuedAt + SESSION_MAX_MS);
+    const signed = await signSession(env.SESSION_SECRET, { expiresAt, issuedAt: session.issuedAt });
+    const secure = publicOrigin(c).startsWith('https://');
+    const maxAgeSec = Math.max(0, Math.round((expiresAt - now) / 1000));
+    for (const header of authCookies(secure, signed, cookies.csrf || csrfToken(), maxAgeSec)) {
+      c.header('Set-Cookie', header, { append: true });
+    }
+  }
   return undefined;
 };
