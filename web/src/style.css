@@ -107,6 +107,30 @@ input[type='checkbox'] { width: auto; margin: 0; accent-color: var(--accent-text
 textarea { resize: vertical; }
 /* label 文字与输入框内文字左对齐（输入框左右 padding 为 10px） */
 label { display: block; margin: 12px 0; color: var(--muted); padding-left: 10px; }
+.search-input { display: flex; align-items: center; gap: 6px; min-width: 170px; max-width: 260px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--muted); }
+.search-input:focus-within { border-color: var(--accent-text); }
+.search-input input { flex: 1; min-width: 0; margin: 0; padding: 8px 0; border: none; background: transparent; color: var(--text); font-size: 14px; }
+.search-input input:focus { outline: none; }
+.search-input input::-webkit-search-cancel-button { display: none; }
+.search-count { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.search-clear { border: none; background: transparent; color: var(--muted); cursor: pointer; padding: 2px 0 2px 4px; font-size: 12px; }
+.search-clear:hover { color: var(--text); }
+.page-header.page-header-split { justify-content: space-between; }
+.page-header-split .header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.actions.actions-split { justify-content: space-between; align-items: center; }
+/* 列表上方的状态摘要：不进页头，避免和搜索框抢宽度 */
+.list-summary { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+/* 移动端：搜索独占一行，操作按钮另起一行等宽铺开 */
+@media (max-width: 640px) {
+  .page-header.page-header-split { flex-wrap: wrap; row-gap: 8px; }
+  .page-header-split .header-left { flex: 1 1 100%; }
+  .page-header-split .header-left .search-input { flex: 1 1 auto; max-width: none; }
+  .page-header-split .page-actions { flex: 1 1 100%; }
+  .page-header-split .page-actions > button { flex: 1 1 0; justify-content: center; }
+  .actions.actions-split { flex-direction: column; align-items: stretch; }
+  .actions.actions-split > .search-input { max-width: none; }
+  .actions.actions-split > button { width: 100%; }
+}
 label.inline, .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding-left: 10px; }
 label.inline input, .check input { width: auto; margin: 0; }
 
@@ -341,6 +365,8 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .row-head .head-handle, .row-head .head-action { padding-left: 0; }
 .handle { cursor: grab; color: var(--muted); width: 24px; display: inline-flex; align-items: center; justify-content: center; min-height: 30px; user-select: none; }
 .handle.fixed { cursor: default; opacity: .4; }
+/* 筛选中禁止排序：把手置灰且不可拖 */
+.handle.disabled { cursor: not-allowed; opacity: .3; }
 .edit-row .fields { display: contents; }
 .edit-row input, .edit-row select { min-width: 0; }
 .edit-row .mini-btn { width: 30px; }

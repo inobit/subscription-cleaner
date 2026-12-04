@@ -44,9 +44,9 @@ const emit = defineEmits<{
 
 <template>
   <section :aria-label="title">
-    <header v-if="$slots['header-extra'] || createLabel" class="page-header">
+    <header v-if="$slots['header-extra'] || createLabel" class="page-header page-header-split">
+      <div class="header-left"><slot name="header-extra" /></div>
       <div class="page-actions">
-        <slot name="header-extra" />
         <button class="primary" @click="emit('create')">＋ {{ createLabel ?? '新增' }}</button>
       </div>
     </header>

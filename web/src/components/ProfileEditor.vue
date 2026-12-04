@@ -3,6 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import TrashIcon from './TrashIcon.vue';
 import SearchIcon from './SearchIcon.vue';
 import MoveToolbar from './MoveToolbar.vue';
+import SearchInput from './SearchInput.vue';
+import { matchesQuery, parseQuery } from '../search';
+import { profileRuleSearchFields } from '../search-fields';
 import CopyButton from './CopyButton.vue';
 import LinkTokenInput from './LinkTokenInput.vue';
 import { currentLinkToken, linkToken } from '../token-store';
@@ -105,6 +108,13 @@ const nameProblem = computed(() => profileNameProblem(form.value.name));
 const linkPrefix = computed(() => `${location.origin}/${form.value.name || '<配置名>'}?token=`);
 const downloadUrl = computed(() => `${linkPrefix.value}${currentLinkToken()}`);
 const normalRows = computed(() => form.value.rules.map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== 'final'));
+/** 规则列表搜索：只裁剪展示，保存/移动仍按 form.rules 的真实下标 */
+const ruleQuery = ref('');
+const ruleTokens = computed(() => parseQuery(ruleQuery.value));
+const filteringRules = computed(() => ruleTokens.value.length > 0);
+const visibleRows = computed(() => (filteringRules.value
+  ? normalRows.value.filter(({ r }) => matchesQuery(ruleTokens.value, profileRuleSearchFields(r, props.meta)))
+  : normalRows.value));
 const finalRow = computed(() => form.value.rules.find((r: any) => r.kind === 'final'));
 /** 选中行在非 final 规则里的序号，用来判断能否上移 / 下移 */
 const activePos = computed(() => normalRows.value.findIndex(({ i }) => i === activeRule.value));
@@ -139,6 +149,7 @@ function groupChoices(current: any): SelectOption[] {
 }
 
 function initialize(profile: any | null): void {
+  ruleQuery.value = '';
   const next = blank();
   if (profile) Object.assign(next, JSON.parse(JSON.stringify(profile)));
   next.localGroups = (profile?.localGroups ?? []).map((g: any) => ({ ...g, members: g.members ?? [], extra: g.extra ?? {} }));
@@ -282,6 +293,7 @@ function changeRuleset(row: any, slug: string): void {
   if (needsTag.value && !row.name) row.name = slug;
 }
 function dropRule(index: number): void {
+  if (filteringRules.value) return;
   if (dragIndex.value === null) return;
   const rows = form.value.rules.filter((r: any) => r.kind !== 'final');
   if (dragIndex.value === index || dragIndex.value >= rows.length || index >= rows.length) return;
@@ -333,6 +345,7 @@ function selectRule(index: number): void {
 
 /** 和上下相邻的非 final 规则互换位置；只改本地 form，跟其它字段一起保存 */
 function moveRule(delta: -1 | 1): void {
+  if (filteringRules.value) return;
   const pos = activePos.value;
   const rows = form.value.rules.filter((r: any) => r.kind !== 'final');
   const next = moveInArray(rows, pos, delta);
@@ -616,8 +629,12 @@ async function requestClose(): Promise<void> {
       <!-- 第五部分：规则列表 -->
       <section>
         <h3>规则列表</h3>
-        <div class="actions"><button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button></div>
-        <div v-for="({ r, i }) in normalRows" :key="i" class="drag-item">
+        <div class="actions actions-split">
+          <SearchInput v-model="ruleQuery" placeholder="搜索规则（名称 / 类型 / 内容 / 策略）" :matched="visibleRows.length" :total="normalRows.length" />
+          <button class="primary" title="新增规则" @click="addRule">＋ 新增规则</button>
+        </div>
+        <p v-if="filteringRules" class="field-note">筛选中：顺序调整已禁用（拖拽与上下移动需先清空搜索）。</p>
+        <div v-for="({ r, i }) in visibleRows" :key="i" class="drag-item">
           <div
             class="edit-row rule-row swipe-row"
             :class="{
@@ -641,7 +658,11 @@ async function requestClose(): Promise<void> {
               <span class="head-action" />
             </div>
             <div class="row-controls swipe-target">
-              <span class="handle" title="拖动排序" draggable="true" @dragstart="dragIndex = Number(i)" @dragend="dragIndex = null">⠿</span>
+              <span
+                class="handle" :class="{ disabled: filteringRules }" :draggable="!filteringRules"
+                :title="filteringRules ? '筛选状态下不可调整顺序' : '拖动排序'"
+                @dragstart="dragIndex = Number(i)" @dragend="dragIndex = null"
+              >⠿</span>
               <div class="fields">
                 <input
                   v-if="r.kind === 'standard'" :value="standardTagValue(r)" disabled aria-label="名称" class="mono" placeholder="名称"
@@ -685,6 +706,8 @@ async function requestClose(): Promise<void> {
           </div>
         </div>
 
+        <p v-if="filteringRules && !visibleRows.length" class="empty">没有匹配的规则，换个关键词试试。</p>
+
         <div v-if="finalRow" class="edit-row final-row" :style="{ '--cols': 3 }">
           <div class="row-head">
             <span class="head-handle" />
@@ -709,7 +732,7 @@ async function requestClose(): Promise<void> {
     </div>
 
     <MoveToolbar
-      v-if="activeRule !== null && toolbarPos"
+      v-if="activeRule !== null && toolbarPos && !filteringRules"
       :can-up="canMoveUp" :can-down="canMoveDown"
       :top="toolbarPos.top" :right="toolbarPos.right"
       @up="moveRule(-1)" @down="moveRule(1)"

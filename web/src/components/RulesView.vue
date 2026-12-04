@@ -2,6 +2,9 @@
 import { computed, reactive, ref } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import EntityList from './EntityList.vue';
+import SearchInput from './SearchInput.vue';
+import { matchesQuery, parseQuery } from '../search';
+import { standardRuleSearchFields } from '../search-fields';
 import { RULE_TYPES, ruleTypeLabel, ruleTypeName } from '../rule-types';
 import { policyOptions } from '../policies';
 import { withStaleOption } from '../reference-options';
@@ -22,7 +25,11 @@ const snapshot = ref(JSON.stringify(blank()));
 const editing = ref<string | null>(null);
 const open = ref(false);
 
-const items = computed(() => (props.meta.rules ?? []).map((r: any) => {
+const query = ref('');
+const tokens = computed(() => parseQuery(query.value));
+const allRules = computed<any[]>(() => props.meta.rules ?? []);
+const matchedRules = computed(() => allRules.value.filter((r) => matchesQuery(tokens.value, standardRuleSearchFields(r))));
+const items = computed(() => matchedRules.value.map((r: any) => {
   const state = statusOf(props.impact, 'rule', r.slug);
   return {
     key: String(r.slug),
@@ -122,7 +129,15 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <EntityList title="标准规则库" :items="items" :selected="editing" create-label="新增标准规则" @select="select" @create="create" />
+  <EntityList
+    title="标准规则库" :items="items" :selected="editing" create-label="新增标准规则"
+    :empty-text="tokens.length ? '没有匹配的标准规则，换个关键词试试。' : undefined"
+    @select="select" @create="create"
+  >
+    <template #header-extra>
+      <SearchInput v-model="query" placeholder="搜索标准规则" :matched="matchedRules.length" :total="allRules.length" />
+    </template>
+  </EntityList>
   <EntityDrawer
     :open="open" :title="editing ? `编辑 ${editing}` : '新增标准规则'"
     :dirty="dirty" :delete-label="editing ? '标准规则' : ''"

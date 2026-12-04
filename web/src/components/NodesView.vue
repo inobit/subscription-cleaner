@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import NodeEditor from './NodeEditor.vue';
+import SearchInput from './SearchInput.vue';
+import { matchesQuery, parseQuery } from '../search';
+import { nodeSearchFields } from '../search-fields';
 import TrashIcon from './TrashIcon.vue';
 import LoadingBlock from './LoadingBlock.vue';
 import BoltIcon from './BoltIcon.vue';
@@ -101,8 +104,12 @@ function summaryOf(node: StoredNode): string {
 }
 
 /** 分组：手动节点 + 每个节点源（源没有节点也显示分组头，便于配置） */
+const query = ref('');
+const tokens = computed(() => parseQuery(query.value));
+/** 命中搜索的节点（空关键词时即全部） */
+const matchedNodes = computed(() => nodes.value.filter((node) => matchesQuery(tokens.value, nodeSearchFields(node.data, node.sourceTag))));
 const groups = computed(() => {
-  const manual = nodes.value.filter((n) => !n.sourceTag);
+  const manual = matchedNodes.value.filter((n) => !n.sourceTag);
   const result = [{
     tag: '',
     label: '手动节点',
@@ -114,12 +121,13 @@ const groups = computed(() => {
     result.push({
       tag: source.tag,
       label: source.tag,
-      nodes: nodes.value.filter((n) => n.sourceTag === source.tag),
+      nodes: matchedNodes.value.filter((n) => n.sourceTag === source.tag),
       enabled: source.enabled !== false,
       sync: syncStatus.value[source.tag] ?? null,
     } as any);
   }
-  return result;
+  // 搜索时把没有命中项的分组一起收起来，避免列表里全是空标题
+  return tokens.value.length ? result.filter((group) => group.nodes.length > 0) : result;
 });
 
 async function testNode(node: StoredNode): Promise<void> {
@@ -236,8 +244,10 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
 
 <template>
   <section>
-    <header class="page-header">
-      <span class="note" style="margin-right:auto">{{ total }} 个节点 · 启用 {{ enabledCount }}</span>
+    <header class="page-header page-header-split">
+      <div class="header-left">
+        <SearchInput v-model="query" placeholder="搜索节点" :matched="matchedNodes.length" :total="nodes.length" />
+      </div>
       <div class="page-actions">
         <button class="with-icon" :disabled="groupTesting['__all__'] || !total" title="测试所有启用节点" @click="testAll">
           <span v-if="groupTesting['__all__']" class="spinner" aria-hidden="true" />测速
@@ -249,6 +259,8 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
 
     <LoadingBlock v-if="loading && !nodes.length" fill label="正在加载节点…" />
 
+    <p class="list-summary">{{ tokens.length ? `匹配 ${matchedNodes.length} / ${total} 个节点` : `${total} 个节点` }} · 启用 {{ enabledCount }}</p>
+    <p v-if="!loading && tokens.length && !matchedNodes.length" class="empty">没有匹配的节点，换个关键词试试。</p>
     <div v-else class="node-groups">
       <div v-for="group in groups" :key="group.tag || 'manual'" class="node-group">
         <div class="group-head">

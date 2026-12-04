@@ -4,6 +4,9 @@ import EntityDrawer from './EntityDrawer.vue';
 import SheetDialog from './SheetDialog.vue';
 import EyeIcon from './EyeIcon.vue';
 import EntityList from './EntityList.vue';
+import SearchInput from './SearchInput.vue';
+import { matchesQuery, parseQuery } from '../search';
+import { rulesetSearchFields } from '../search-fields';
 import TrashIcon from './TrashIcon.vue';
 import { askConfirm, toast } from '../notify';
 import { formatTime } from '../time';
@@ -74,7 +77,11 @@ onBeforeUnmount(() => {
 watch(() => props.meta, () => { void refreshBadges(); void refreshProvenance(); });
 
 
-const items = computed(() => (props.meta.rulesets ?? []).map((rs: any) => {
+const query = ref('');
+const tokens = computed(() => parseQuery(query.value));
+const allRulesets = computed<any[]>(() => props.meta.rulesets ?? []);
+const matchedRulesets = computed(() => allRulesets.value.filter((rs) => matchesQuery(tokens.value, rulesetSearchFields(rs))));
+const items = computed(() => matchedRulesets.value.map((rs: any) => {
   const state = statusOf(props.impact, 'ruleset', rs.slug);
   return {
     key: String(rs.slug),
@@ -266,7 +273,15 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <EntityList title="规则集" :items="items" :selected="editing" create-label="新增规则集" @select="select" @create="create" />
+  <EntityList
+    title="规则集" :items="items" :selected="editing" create-label="新增规则集"
+    :empty-text="tokens.length ? '没有匹配的规则集，换个关键词试试。' : undefined"
+    @select="select" @create="create"
+  >
+    <template #header-extra>
+      <SearchInput v-model="query" placeholder="搜索规则集" :matched="matchedRulesets.length" :total="allRulesets.length" />
+    </template>
+  </EntityList>
   <EntityDrawer
     :open="open" :title="editing ? `编辑 ${editing}` : '新增规则集'"
     :dirty="dirty" :delete-label="editing ? '规则集' : ''"

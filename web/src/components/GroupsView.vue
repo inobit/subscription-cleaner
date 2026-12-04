@@ -3,6 +3,9 @@ import { computed, reactive, ref } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
 import SheetDialog from './SheetDialog.vue';
 import EntityList from './EntityList.vue';
+import SearchInput from './SearchInput.vue';
+import { matchesQuery, parseQuery } from '../search';
+import { groupSearchFields } from '../search-fields';
 import TrashIcon from './TrashIcon.vue';
 import SearchIcon from './SearchIcon.vue';
 import TargetExtraEditor from './TargetExtraEditor.vue';
@@ -68,7 +71,11 @@ const groupChoices = computed<SelectOption[]>(() => (props.meta.groups ?? [])
   .filter((name: string) => name && name !== editing.value && !referencesGroup(name, String(editing.value ?? '')))
   .map((name: string) => ({ value: name, label: name })));
 
-const items = computed(() => (props.meta.groups ?? []).map((g: any) => {
+const query = ref('');
+const tokens = computed(() => parseQuery(query.value));
+const allGroups = computed<any[]>(() => props.meta.groups ?? []);
+const matchedGroups = computed(() => allGroups.value.filter((g) => matchesQuery(tokens.value, groupSearchFields(g))));
+const items = computed(() => matchedGroups.value.map((g: any) => {
   const state = statusOf(props.impact, 'group', g.name);
   return {
     key: String(g.name),
@@ -163,7 +170,15 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <EntityList title="策略组" :items="items" :selected="editing" create-label="新增策略组" @select="select" @create="create" />
+  <EntityList
+    title="策略组" :items="items" :selected="editing" create-label="新增策略组"
+    :empty-text="tokens.length ? '没有匹配的策略组，换个关键词试试。' : undefined"
+    @select="select" @create="create"
+  >
+    <template #header-extra>
+      <SearchInput v-model="query" placeholder="搜索策略组" :matched="matchedGroups.length" :total="allGroups.length" />
+    </template>
+  </EntityList>
   <EntityDrawer
     :open="open" :title="editing ? `编辑 ${editing}` : '新增策略组'"
     :dirty="dirty" :delete-label="editing ? '策略组' : ''"
