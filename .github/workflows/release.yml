@@ -1,0 +1,91 @@
+name: Release
+
+# 打 tag 自动发布；也可以在 Actions 页面手动指定已推送的 tag 补发
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（如 v3.2.2，必须已推送到远端）'
+        required: true
+        type: string
+      overwrite:
+        description: '同名 Release 已存在时删除重建'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          # --generate-notes 需要完整历史来找上一个 tag 的差异
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tag 指向的提交必须过类型检查、单测和前端构建，避免坏版本被标成 Latest；
+      # 产物不上传，部署由 Cloudflare Workers Builds 负责
+      - name: Type check
+        run: pnpm type-check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build UI
+        run: pnpm build
+
+      - name: Build release notes
+        run: |
+          # 本仓库直接往 worker 推提交、不走 PR，GitHub 的 --generate-notes 只能生成一个
+          # compare 链接，所以自己按 commit 拼变更清单
+          PREV=$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)
+          {
+            if [ -n "$PREV" ]; then
+              echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...${TAG}"
+              echo
+              git log --no-merges --pretty='- %s (%h)' "$PREV..$TAG" | grep -v 'chore(release)' || true
+            else
+              echo '首个版本。'
+              git log --no-merges --pretty='- %s (%h)' "$TAG"
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERWRITE: ${{ inputs.overwrite || 'false' }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$OVERWRITE" = "true" ]; then
+              echo "Release $TAG 已存在，按 overwrite 重建"
+              gh release delete "$TAG" --yes
+            else
+              echo "Release $TAG 已存在，跳过（手动运行时可勾选 overwrite 重建）"
+              exit 0
+            fi
+          fi
+          # --verify-tag：手动运行时 tag 必须已存在，避免 gh 就地新建一个 tag
+          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md --verify-tag
