@@ -7,6 +7,7 @@ import SearchInput from './SearchInput.vue';
 import { matchesQuery, parseQuery } from '../search';
 import { groupSearchFields } from '../search-fields';
 import TrashIcon from './TrashIcon.vue';
+import DuplicateIcon from './DuplicateIcon.vue';
 import SearchIcon from './SearchIcon.vue';
 import TargetExtraEditor from './TargetExtraEditor.vue';
 import { post } from '../api';
@@ -157,6 +158,27 @@ async function save(): Promise<void> {
   } catch { /* 错误已由父级 toast 提示 */ }
 }
 
+/**
+ * 快速复制策略组：成员 / 图标 / 测速参数 / extra 原样深拷贝，名称加 -copy 后缀并保证唯一。
+ * 副本按「新增」的方式追加到末尾，是独立的一组，不改动任何已有引用
+ */
+async function duplicate(name: string): Promise<void> {
+  const source = (props.meta.groups ?? []).find((g: any) => g.name === name);
+  if (!source) { toast.error(`找不到策略组 ${name}`); return; }
+  const taken = new Set((props.meta.groups ?? []).map((g: any) => String(g.name)));
+  let copyName = `${name}-copy`;
+  let seq = 2;
+  while (taken.has(copyName)) copyName = `${name}-copy${seq++}`;
+  if (!await askConfirm(`复制策略组「${name}」？将新建一组 ${copyName}，成员与参数全部复制。`)) return;
+  const copy = { ...JSON.parse(JSON.stringify(source)), name: copyName };
+  try {
+    const next = JSON.parse(JSON.stringify(props.meta));
+    next.groups = [...(next.groups ?? []), copy];
+    await props.save(next);
+    toast.info(`已复制策略组 ${copyName}`);
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+
 async function remove(): Promise<void> {
   if (!editing.value || !await askConfirm(`删除策略组 ${editing.value}？`)) return;
   try {
@@ -177,6 +199,14 @@ async function remove(): Promise<void> {
   >
     <template #header-extra>
       <SearchInput v-model="query" placeholder="搜索策略组" :matched="matchedGroups.length" :total="allGroups.length" />
+    </template>
+    <template #row-extra="{ entry }">
+      <button
+        class="mini-btn" :title="`复制策略组 ${entry.title}`" aria-label="复制策略组"
+        @click.stop="duplicate(entry.title)"
+      >
+        <DuplicateIcon />
+      </button>
     </template>
   </EntityList>
   <EntityDrawer
