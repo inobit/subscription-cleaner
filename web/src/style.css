@@ -702,6 +702,7 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
   input, select, textarea,
   input.mono, select.mono, textarea.mono,
   .edit-row input, .edit-row select, .edit-row textarea,
+  .search-input input,
   .link-token input { font-size: 16px; }
 }
 
