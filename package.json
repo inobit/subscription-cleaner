@@ -13,7 +13,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "build:ui": "vite build",
-    "deploy": "pnpm build:ui && pnpm db:migrate && wrangler deploy",
+    "deploy": "pnpm build:ui && pnpm db:migrate && wrangler deploy --define __BUILD_VERSION__:'\"'$(node scripts/build-version.mjs)'\"'",
+    "deploy:cf": "pnpm run db:migrate && wrangler deploy --define __BUILD_VERSION__:'\"'$(node scripts/build-version.mjs)'\"'",
     "type-check": "tsc --noEmit && vue-tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -24,7 +25,7 @@
     "dev:ui": "vite",
     "db:migrate": "wrangler d1 migrations apply CONFIG_DB --remote",
     "db:migrate:local": "wrangler d1 migrations apply CONFIG_DB --local",
-    "deploy:dry": "pnpm build:ui && wrangler deploy --dry-run",
+    "deploy:dry": "pnpm build:ui && wrangler deploy --dry-run --define __BUILD_VERSION__:'\"'$(node scripts/build-version.mjs)'\"'",
     "build": "vite build",
     "type-check:web": "vue-tsc -p tsconfig.web.json --noEmit"
   },

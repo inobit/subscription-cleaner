@@ -45,5 +45,7 @@ resources/*
 
 .wrangler
 
-# 本地开发脚本（不入库）
-scripts/
+# 本地开发脚本（不入库）；构建版本计算脚本除外，vite 与部署共用需入库
+scripts/*
+!scripts/build-version.mjs
+!scripts/build-version.d.mts

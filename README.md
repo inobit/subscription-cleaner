@@ -95,9 +95,9 @@ npx wrangler secret put SESSION_SECRET   # 会话签名密钥，可用 pnpm gen 
 
 Workers Builds（Git 集成）：
 
-- **Build command**：`npm run build`（产出 `dist/client`）
-- **Deploy command**：`npx wrangler deploy`
-- **迁移不会自动执行**，新增 migration 后先跑 `pnpm db:migrate`；也可以把 Deploy command 改成 `npx wrangler d1 migrations apply CONFIG_DB --remote && npx wrangler deploy`
+- **Build command**：`git fetch --tags origin || true && pnpm build`（CF clone 不带 tag 引用，先补拉才能注入版本号；拉取失败回退短 hash）
+- **Deploy command**：`npm run deploy:cf`（经 `--define` 把构建版本注入 Worker，`/health` 与设置页版本同源；裸 `npx wrangler deploy` 会回退 package.json 版本）
+- **迁移已含在 `deploy:cf` 里**（先 `db:migrate` 再部署）；迁移本身不会自动执行，新增 migration 后靠这一路带上，手工部署用 `pnpm run deploy` 同样包含。
 
 手动部署：
 

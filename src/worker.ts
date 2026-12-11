@@ -6,6 +6,10 @@ import { createRulesRouter } from './routes/rules-worker.ts';
 import type { WorkerEnv } from './config-worker';
 import pkg from '../package.json';
 
+declare const __BUILD_VERSION__: string;
+// 构建版本由 wrangler deploy --define 注入（见 scripts/build-version.mjs）；裸跑 wrangler deploy 未注入时回退 package.json 版本
+const buildVersion = typeof __BUILD_VERSION__ === 'string' && __BUILD_VERSION__ ? __BUILD_VERSION__ : pkg.version;
+
 const app = new Hono();
 
 // 接口一律不缓存：provenance / meta 这类数据需要每次拿到最新
@@ -33,8 +37,8 @@ app.get('/health', (c) => {
   return c.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    // 版本号以 package.json 为唯一来源，避免 /health 与发布版本漂移
-    version: pkg.version,
+    // 与设置页版本同源：tag 优先，否则短 hash；未注入 define 时为 package.json 版本
+    version: buildVersion,
   });
 });
 
