@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import ProfileEditor from './ProfileEditor.vue';
 import PencilIcon from './PencilIcon.vue';
-import DuplicateIcon from './DuplicateIcon.vue';
+import CopyPlusIcon from './CopyPlusIcon.vue';
 import ChevronUpIcon from './ChevronUpIcon.vue';
 import { api } from '../api';
 import { askConfirm, toast } from '../notify';
@@ -105,7 +105,7 @@ onMounted(async () => {
           <div class="badges"><span v-for="(b, bi) in item.badges" :key="bi" :class="typeof b === 'string' ? 'badge' : `badge ${b.className ?? ''}`" :title="typeof b === 'string' ? undefined : b.title">{{ typeof b === 'string' ? b : b.text }}</span></div>
         </div>
         <div class="inline-actions">
-          <button class="mini-btn" :title="`复刻配置 ${item.title}`" aria-label="复刻配置" @click="duplicate(item.profile)"><DuplicateIcon /></button>
+          <button class="mini-btn" :title="`复刻配置 ${item.title}`" aria-label="复刻配置" @click="duplicate(item.profile)"><CopyPlusIcon /></button>
           <button
             class="mini-btn" :title="expanded === item.key ? `收起 ${item.title}` : `编辑配置 ${item.title}`"
             :aria-label="expanded === item.key ? '收起' : '编辑'" @click="toggle(item.key)"

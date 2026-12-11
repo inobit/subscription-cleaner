@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
 import EntityDrawer from './EntityDrawer.vue';
+import CopyPlusIcon from './CopyPlusIcon.vue';
 import EntityList from './EntityList.vue';
 import SearchInput from './SearchInput.vue';
 import { matchesQuery, parseQuery } from '../search';
@@ -99,6 +100,32 @@ function close(): void {
   editing.value = null;
 }
 
+/**
+ * 一键复刻标准规则：整条复制，仅 slug 与名称加 -copy 后缀并保证 slug 唯一；
+ * 副本追加到末尾并打开编辑，与配置页复刻行为一致
+ */
+async function duplicate(slug: string): Promise<void> {
+  const source = (props.meta.rules ?? []).find((r: any) => r.slug === slug);
+  if (!source) { toast.error(`找不到标准规则 ${slug}`); return; }
+  const taken = new Set((props.meta.rules ?? []).map((r: any) => String(r.slug)));
+  let suffix = '-copy';
+  let seq = 2;
+  while (taken.has(`${slug}${suffix}`)) suffix = `-copy${seq++}`;
+  const copySlug = `${slug}${suffix}`;
+  const label = source.name || slug;
+  if (!await askConfirm(`复刻标准规则「${label}」？将新建一条 ${copySlug}，其余内容全部复制。`)) return;
+  const copy = { ...JSON.parse(JSON.stringify(source)), slug: copySlug, name: source.name ? `${source.name}${suffix}` : source.name };
+  try {
+    const next = JSON.parse(JSON.stringify(props.meta));
+    next.rules = [...(next.rules ?? []), copy];
+    await props.save(next);
+    toast.info(`已复刻标准规则 ${copySlug}`);
+    editing.value = copySlug;
+    fill(copy);
+    open.value = true;
+  } catch { /* 错误已由父级 toast 提示 */ }
+}
+
 async function save(): Promise<void> {
   if (!form.slug || !form.value) { toast.error('slug 和值必填'); return; }
   if (!typeScope.value.length) { toast.error('该类型没有任何 target 支持'); return; }
@@ -136,6 +163,14 @@ async function remove(): Promise<void> {
   >
     <template #header-extra>
       <SearchInput v-model="query" placeholder="搜索标准规则" :matched="matchedRules.length" :total="allRules.length" />
+    </template>
+    <template #row-extra="{ entry }">
+      <button
+        class="mini-btn" :title="`复刻标准规则 ${entry.title}`" aria-label="复刻标准规则"
+        @click.stop="duplicate(entry.key)"
+      >
+        <CopyPlusIcon />
+      </button>
     </template>
   </EntityList>
   <EntityDrawer

@@ -328,7 +328,9 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .preview-block { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .preview-block .result { max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .entity-row .note { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-word; }
-.entity-row .arrow { color: var(--muted); font-size: 20px; }
+/* 行尾箭头用 SVG 而非 › 字形：字形墨迹中心随字体偏移，会与行内按钮错位 */
+.entity-row .arrow { color: var(--muted); display: inline-flex; align-items: center; }
+.entity-row .arrow svg { width: 20px; height: 20px; display: block; }
 .prov-block { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: var(--input-bg); font-size: 12px; }
 .prov-block dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
 .prov-block dt { color: var(--muted); }

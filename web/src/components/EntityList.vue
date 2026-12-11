@@ -71,7 +71,11 @@ const emit = defineEmits<{
           </span>
         </span>
         <span class="row-actions"><slot name="row-extra" :entry="item" /></span>
-        <span class="arrow">›</span>
+        <span class="arrow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </span>
       </div>
       <p v-if="!items.length" class="empty">{{ emptyText ?? '暂无条目，点击右上角新增。' }}</p>
     </div>
