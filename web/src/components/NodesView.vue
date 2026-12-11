@@ -5,6 +5,7 @@ import SearchInput from './SearchInput.vue';
 import { matchesQuery, parseQuery } from '../search';
 import { nodeSearchFields } from '../search-fields';
 import TrashIcon from './TrashIcon.vue';
+import CopyIcon from './CopyIcon.vue';
 import LoadingBlock from './LoadingBlock.vue';
 import BoltIcon from './BoltIcon.vue';
 import { useSwipe } from '../swipe';
@@ -201,6 +202,24 @@ function createSource(): void {
   sourceOpen.value = true;
 }
 
+async function copyNodeName(name: string): Promise<void> {
+  if (!name) return;
+  try {
+    await navigator.clipboard.writeText(name);
+  } catch { /* 回退到 execCommand，兼容非安全上下文 / 无剪贴板权限 */ }
+  try {
+    const input = document.createElement('textarea');
+    input.value = name;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    input.remove();
+  } catch { /* 无剪贴板权限时仍保留选中文本供手动复制 */ }
+  toast.info('已复制节点名称');
+}
+
 async function removeNode(node: StoredNode): Promise<void> {
   const hint = node.sourceTag
     ? `该节点来自「${node.sourceTag}」，删除后下次同步会重新出现；要长期移除请修改节点源。仍要删除？`
@@ -299,7 +318,13 @@ const enabledCount = computed(() => nodes.value.filter((n) => n.enabled).length)
           >
             <div class="node-body swipe-target">
             <span class="node-main">
-              <span class="node-name">{{ node.data.name || `#${node.id}` }}</span>
+              <span class="node-name-wrap">
+                <span class="node-name">{{ node.data.name || `#${node.id}` }}</span>
+                <button
+                  v-if="node.data.name" class="copy-name-btn" :title="`复制节点名称 ${node.data.name}`" aria-label="复制节点名称"
+                  @click.stop="copyNodeName(node.data.name)" @keydown.enter.stop
+                ><CopyIcon /></button>
+              </span>
               <span class="node-sub mono">{{ summaryOf(node) }}</span>
             </span>
             <span v-if="latencyOf(node)" class="lat" :class="latencyOf(node)!.className">{{ latencyOf(node)!.text }}</span>

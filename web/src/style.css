@@ -324,6 +324,11 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .node-body { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .node-main { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .node-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 节点名尾部右上角的复制入口：无边框裸图标，与名称间距 5px，垂直对齐名称首行 */
+.node-name-wrap { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+.node-name-wrap .node-name { flex: 0 1 auto; min-width: 0; }
+.copy-name-btn { flex: 0 0 auto; display: inline-grid; place-items: center; padding: 3px; border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 6px; }
+.copy-name-btn:hover { background: transparent; color: var(--text); }
 .node-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-block { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
 .preview-block .result { max-height: 240px; overflow: auto; white-space: pre-wrap; }
