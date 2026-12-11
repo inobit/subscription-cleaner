@@ -326,13 +326,13 @@ function syncToolbar(): void {
   };
 }
 
-/** 把选中的行滚回视野内（吸顶的 appbar / page-header 会遮住行，所以自己算区间） */
+/** 把选中的行滚回视野内（吸顶的 appbar / page-header 与吸底保存栏会遮住行，所以自己算区间） */
 function revealActive(): void {
   const row = activeRowEl();
   if (!row) return;
   const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 58;
   const top = headerH + 56;
-  const bottom = window.innerHeight - (window.matchMedia('(max-width: 899px)').matches ? 104 : 24);
+  const bottom = window.innerHeight - (window.matchMedia('(max-width: 899px)').matches ? 104 : 64);
   const rect = row.getBoundingClientRect();
   const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
   if (delta) window.scrollBy({ top: delta, behavior: 'smooth' });
