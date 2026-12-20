@@ -545,7 +545,6 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 .confirm-card p { margin: 10px 0 18px; line-height: 1.6; }
 .preview-modal { width: min(900px, 100%); max-height: 88vh; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 .preview-modal header { margin-bottom: 10px; }
-.preview-modal .preview-text-wrap { flex: 1; min-height: 0; }
 .preview-mask { overscroll-behavior: contain; }
 .preview-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); margin-top: 10px; }
 
@@ -817,24 +816,25 @@ button.spinning { animation: pulse 1s ease-in-out infinite; }
 /* 预览弹窗：标题行已留 10px 下边距，搜索框只补 2px；有问题报告时搜索框紧跟报告下方 */
 .preview-modal .text-search-wrap { margin-top: 2px; }
 .preview-modal .preview-report + .text-search-wrap { margin-top: 10px; }
-/* 预览文本：行号列与 base 编辑区同一套（数字右端距分隔线 10px），pre 自己滚动且不把滚动链传给页面 */
-.preview-text-wrap {
-  --preview-gutter-ch: 2; --preview-line-h: 18px;
-  position: relative; margin-top: 8px;
-  border: 1px solid var(--line); border-radius: 9px;
-  background: var(--input-bg); overflow: hidden;
-}
-.preview-gutter-bg {
-  position: absolute; left: 0; top: 0; bottom: 0; z-index: 0;
-  width: calc(12px + var(--preview-gutter-ch) * 1ch + 20px);
-  font-size: 12px;
-  background: var(--btn-bg); border-right: 1px solid var(--line);
-}
+/* 预览文本直接做弹性项滚动（不套高度 100% 的中间层）；行号列底色与分隔线用背景渐变画在文本区上，
+   数字右端距分隔线 10px，与 base 编辑区同一套；渐变沿整段滚动高度一致，纵向滚动时观感与静止行号列无异 */
 .preview-modal .text-preview {
-  position: relative; z-index: 1; height: 100%; margin: 0; padding: 12px;
-  border: none; background: transparent; max-height: none;
+  --preview-gutter-ch: 2; --preview-line-h: 18px;
+  flex: 1; min-height: 0; margin: 8px 0 0; max-height: none;
   overflow: auto; overscroll-behavior: contain;
+  background-image: linear-gradient(to right, var(--btn-bg) 0, var(--btn-bg) calc(12px + var(--preview-gutter-ch) * 1ch + 20px), transparent calc(12px + var(--preview-gutter-ch) * 1ch + 20px));
 }
+/* 移动端预览：底部抽屉（贴底、顶部圆角、自下而上入场），点遮罩关闭 */
+@media (max-width: 899px) {
+  .preview-mask { align-items: end; justify-items: stretch; padding: 0; }
+  .preview-modal {
+    width: 100%; max-height: 92dvh; margin: 0;
+    border: none; border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    animation: preview-sheet-in .22s ease-out;
+  }
+}
+@keyframes preview-sheet-in { from { transform: translateY(28px); opacity: .6; } to { transform: none; opacity: 1; } }
 .preview-line { position: relative; min-height: var(--preview-line-h); padding-left: calc(var(--preview-gutter-ch) * 1ch + 32px); }
 .preview-line-no {
   position: absolute; left: 0; top: 0;

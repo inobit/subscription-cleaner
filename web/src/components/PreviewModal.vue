@@ -20,7 +20,7 @@ const { query, current, matches, lineCount, currentDisplay, setQuery, clear, nex
   useTextSearch(() => props.text);
 const lines = computed(() => highlightLines(props.text, query.value));
 const preRef = ref<HTMLElement | null>(null);
-const wrapStyle = computed(() => ({
+const gutterStyle = computed(() => ({
   '--preview-gutter-ch': String(String(lineCount.value).length),
 } as Record<string, string>));
 
@@ -125,17 +125,14 @@ function download(): void {
           :model-value="query" :current="currentDisplay" :total="matches.length"
           :line-count="lineCount" @update:model-value="onQueryUpdate" @next="goNext" @prev="goPrev"
         />
-        <div class="preview-text-wrap" :style="wrapStyle">
-          <div class="preview-gutter-bg mono" aria-hidden="true" />
-          <pre ref="preRef" class="result mono text-preview"><div
-            v-for="(segments, i) in lines" :key="i" class="preview-line"
-          ><span class="preview-line-no">{{ i + 1 }}</span><template
-            v-for="(seg, j) in segments" :key="j"
-          ><mark
-            v-if="seg.matchIndex !== undefined" :data-match-index="seg.matchIndex"
-            :class="{ current: seg.matchIndex === current }"
-          >{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div></pre>
-        </div>
+        <pre ref="preRef" class="result mono text-preview" :style="gutterStyle"><div
+          v-for="(segments, i) in lines" :key="i" class="preview-line"
+        ><span class="preview-line-no">{{ i + 1 }}</span><template
+          v-for="(seg, j) in segments" :key="j"
+        ><mark
+          v-if="seg.matchIndex !== undefined" :data-match-index="seg.matchIndex"
+          :class="{ current: seg.matchIndex === current }"
+        >{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template></div></pre>
         <footer class="preview-foot">
           <button title="复制预览全文" @click="copy">复制</button>
           <button class="primary" :title="`下载为 ${filename}`" :data-filename="filename" @click="download">下载</button>
