@@ -7,6 +7,7 @@ import SearchInput from './SearchInput.vue';
 import { matchesQuery, parseQuery } from '../search';
 import { profileRuleSearchFields } from '../search-fields';
 import CopyButton from './CopyButton.vue';
+import BaseTextEditor from './BaseTextEditor.vue';
 import LinkTokenInput from './LinkTokenInput.vue';
 import { currentLinkToken, linkToken } from '../token-store';
 import TargetExtraEditor from './TargetExtraEditor.vue';
@@ -534,13 +535,9 @@ async function requestClose(): Promise<void> {
       <div class="divider" />
 
       <!-- 第二部分：base 原文 -->
-      <section>
-        <div class="section-head">
-          <h3>base 原文</h3>
-          <CopyButton :text="form.base" title="复制 base 原文" />
-        </div>
-        <textarea v-model="form.base" class="mono" rows="8" spellcheck="false" placeholder="mihomo YAML / Loon conf / Quantumult X conf 原文"></textarea>
-      </section>
+      <BaseTextEditor v-model="form.base">
+        <template #head-actions><CopyButton :text="form.base" title="复制 base 原文" /></template>
+      </BaseTextEditor>
 
       <div class="divider" />
 
